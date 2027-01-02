@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#153e33">
 <link rel="icon" href="data:,">
-<title>森野纪行 3.13.0 · 风物邮局</title>
+<title>森野纪行 3.14.0 · 林间回响</title>
 <style>
 :root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
@@ -18,7 +18,7 @@ button{margin:5px;padding:12px;border:1px solid #886844;border-radius:5px;backgr
 button:last-child{background:#b24531;color:#fff5d8}
 #find input{font:inherit;display:block;border:1px solid #b8ceb6;font-size:16px;color:#173e3e;border-radius:10px;width:min(57vw,240px);padding:12px;margin:15px auto}
 </style>
-<meta name="wildkeep-version" content="3.13.0">
+<meta name="wildkeep-version" content="3.14.0">
 </head>
 <body>
 <main>
@@ -225,8 +225,8 @@ function start(screen, video = videoPlayer(wx)) {
               building: 1000,
               trail: 250,
               visit: 320,
-              explore: 55,
-              battle: g.battle?.menu === 'balls' ? 32 : 72,
+              explore: !g.state.calm && g.page.wild?.ready ? 40 : 55,
+              battle: g.battle?.menu === 'balls' ? 32 : g.state.calm ? 100 : 48,
               evolution: 115
             }[g.page.name];
     if (dirty || (interval && now - last >= interval)) paint();
@@ -2579,7 +2579,7 @@ const colors = {
   stormouse:['#59578d','#f2bc82']
 };
 
-function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
+function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0, pose=null) {
   const k = s.kind;
   const forms=[null,['#40aeaa','#c9f6f5'],['#9880b6','#f7dfeb'],['#de954c','#ffe78c'],['#c8e3ee','#fcf6e4'],['#de7972','#fff1b5'],['#586aa7','#ffe49a']];
   const [fur, trim] = forms[coat] || colors[s.id] || [s.color,s.accent];
@@ -2657,12 +2657,19 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
   if(k==='dragon'||k==='bat'||k==='ray'||k==='seahorse'){
     for(const d of [-1,1]){
       c.save();c.translate(50,0);c.scale(d,1);
+      if (pose) { c.translate(16,55); c.rotate(pose.wing); c.translate(-16,-55); }
       shape(fur,2,14,57,[24,38,48,24],[44,63],[37,55,32,76],[18,70]);
       shape(trim,1,22,57,[43,35],[39,51],[30,58]);
       c.restore();
     }
   }
-  // Tails, fins and wings
+  // Pivot the tail at the hip, independently of the planted feet.
+  if (pose) {
+    c.save();
+    c.translate(38, 78);
+    c.rotate(pose.tail);
+    c.translate(-38, -78);
+  }
   if(k==='fox'||k==='wolf'||k==='cat'||k==='lizard'||k==='dragon'){
     shape(fur,2,40,87,[9,92,5,63],[2,47,15,31],[17,46,29,49],[42,54,44,68]);
     shape(trim,0,6,65,[3,48,14,34],[17,46,30,51],[22,52],[24,61],[15,57],[14,65],[9,61]);
@@ -2681,6 +2688,7 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
       else leaf(48,53,43*Math.cos(t),42*Math.sin(t),trim);
     }
   }
+  if (pose) c.restore();
   if(k==='snail'){
     oval(32,58,30,32,fur,2);
     oval(32,58,23,25,trim,2);
@@ -2701,11 +2709,19 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
     for(const d of [-1,1])leaf(50+22*d,45,d*23,-23,cream);
   }
   if(wing && !['bat','ray'].includes(k)) for(const d of [-1,1]) {
+    if (pose) {
+      c.save();
+      c.translate(50+d*10,56);
+      c.rotate(d*pose.wing);
+      c.scale(1-Math.abs(pose.wing),1);
+      c.translate(-50-d*10,-56);
+    }
     oval(50+d*25,45,17,32,fur,2,d*.5);
     oval(50+d*28,41,10,20,trim,1,d*.52);
     oval(50+d*32,35,5,8,cream,0,d*.52);
     oval(50+d*25,68,17,14,trim,2);
     oval(50+d*30,69,7,6,fur);
+    if (pose) c.restore();
   }
   if(k==='jelly'||k==='larva'||k==='scorpion')for(let i=0;i<5;i++)oval(22+14*i,72,7,16+(i%2)*5,trim,2,(i-2)*.18);
   if(k==='turtle'||k==='beetle'){
@@ -2718,22 +2734,36 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
   oval(-1,74,23,18,fur,2);
   oval(1,77,17,14,cream);
   for(const d of [-1,1]) {
-    oval(d*15,88,8,5,fur,1.8,d*.1);
-    oval(d*14,89,5,3,trim);
-    oval(d*21,74,6.5,bird?15:10,fur,1.6,-d*.49);
+    const step = pose ? Math.max(0, d * pose.step) : 0;
+    const wave = pose ? (bird ? pose.wing * 1.4 : d === 1 ? pose.wave : 0) : 0;
+    oval(d*15,88-step*5,8,5,fur,1.8,d*.1);
+    oval(d*14,89-step*5,5,3,trim);
+    oval(d*(21+wave*8),74-wave*10,6.5,bird?15:10,fur,1.6,-d*(.49+wave));
   }
   // A little postal scarf and brass seal
+  if (pose) { c.save(); c.translate(-13,68); c.rotate(pose.scarf); c.translate(13,-68); }
   shape('#d85f40',1.5,-13,68,[-23,83,-35,78],[-29,73],[-33,67],[-23,69,-16,61]);
+  if (pose) c.restore();
   oval(0,67,22,7,'#db6549',1.7);
   oval(1,73,5,5,gold,1.2); oval(0,71,2,1.3,cream);
   if(bell)stroke(-2,75,[4,75]);
   c.translate(0,longEar?4:0);
+  if (pose) {
+    c.translate(0,66);
+    c.rotate(pose.tilt);
+    c.translate(0,-66+pose.nod);
+  }
   if(flower) for(let i=0;i<9;i++){
     const t=i*Math.PI*2/9;
     oval(Math.cos(t)*28,45+Math.sin(t)*26,11,16,trim,1.6,t-1.57);
   }
   for(const d of [-1,1]){
     c.save();c.scale(d,1);
+    if (pose) {
+      c.translate(18,32);
+      c.rotate(pose.ear * (d===1 ? 1 : .45));
+      c.translate(-18,-32);
+    }
     if(longEar){
       shape(fur,2,5,31,[6,6,20,0],[35,-3,29,17],[27,25,20,36]);
       oval(19,17,6,14,trim,0,.45);
@@ -2971,9 +3001,14 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
       oval(21*d,55,4,2,'#efa07b');
       continue;
     }
-    oval(d*14,47,4.3,5.9,eye);
-    oval(d*14-1.2,44.6,1.65,1.8,'#fff');
-    oval(d*14+1,50,1,1,'#91c4ad');
+    const pupil = d*14 + (pose?.look || 0);
+    if (pose?.closed) {
+      stroke(d*9,48,[d*14,pose.happy?41:51,d*19,48]);
+    } else {
+      oval(pupil,47,4.3,5.9,eye);
+      oval(pupil-1.2,44.6,1.65,1.8,'#fff');
+      oval(pupil+1,50,1,1,'#91c4ad');
+    }
     oval(21*d,55,4.2,2.1,'#efa07b');
     if(paw&&!longEar&&!bell) stroke(d*11,39,[d*16,37]);
     if(k==='cat'||k==='otter')stroke(d*24,54,[d*36,52]);
@@ -2983,6 +3018,10 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
   else{
     oval(0,53,3.2,2.1,ink);
     stroke(0,54,[0,56],[-3,60,-6,56]);stroke(0,56,[3,60,6,56]);
+  }
+  if (pose?.happy && !bird && k!=='tapir') {
+    oval(0,59,3.6,3.3,ink);
+    oval(0,60,2.6,1.45,'#ff9376');
   }
   if(coat){
     for(const d of [-1,1])shape(cream,0,d*22,37,[d*24,41],[d*28,42],[d*24,43],[d*22,47],[d*20,43],[d*17,42],[d*20,41]);
@@ -15015,7 +15054,7 @@ function arrive(g) {
     markPicked(s, o);
     const label =
       o.kind === 'seal' ? '邮票 ' + s.post.seals.length + ' / 3' : o.kind === 'fruit' ? '树果 +1' : '木材 +1';
-    g.spark = { at: Date.now(), label };
+    g.spark = { at: Date.now(), label, kind: o.kind };
     g.tone(o.kind === 'seal' ? 880 : 660);
   }
   if (
@@ -15243,6 +15282,7 @@ async function approach(g, o, point) {
     return;
   }
   focus.ready = true;
+  focus.readyAt = Date.now();
   if (species(o.kind).rarity === '稀有') focus.appeared = Date.now();
   g.tone(660);
   g.invalidate();
@@ -18215,6 +18255,7 @@ function combat(g) {
   async function battleAction(action) {
     const b = battle;
     if (!b || b.busy || g.page.name !== 'battle') return;
+    delete g.page.focus;
     if (action === 'view-companion' && b.finished && b.companion) {
       const group = b.sentToCamp ? 'storage' : 'party';
       const i = state[group].indexOf(b.companion);
@@ -19223,6 +19264,7 @@ const { awakening } = require("ui/awakening.js");
 const { discovery } = require("ui/secret.js");
 const { ceremony } = require("ui/ceremony.js");
 const { linen } = require("ui/postal.js");
+const { climate } = require("core/post.js");
 const { brush } = require("core/book.js");
 const { vista } = require("ui/vignettes.js");
 const { itemSheet } = require("ui/pack.js");
@@ -19296,7 +19338,8 @@ function draw(ctx, g, layout, now) {
     const width = 390 + u.side * 2,
       b = brush(ctx),
       k = Math.min(6, u.side / 52);
-    vista(u, -u.side, 0, width, u.H, g.state.region, { night: true, radius: 0 });
+    const night = p.name !== 'battle' || g.inRift() || climate(now).phase >= 3;
+    vista(u, -u.side, 0, width, u.H, g.state.region, { night, radius: 0 });
     b.at(-u.side * 0.52, u.H * 0.84, k, b.cottage, '#b44b34', '信', true);
     b.at(390 + u.side * 0.52, u.H * 0.84, k, b.market);
     u.rect(-u.side, 0, width, u.H, '#0b304561');
@@ -22906,6 +22949,7 @@ module.exports = { cue, phase, sparkle };
 
 },
 "ui/affection.js": function(module, exports, require) {
+const { spirit } = require("ui/spirit.js");
 // Reactions live on the current page and never change bond or feeding limits.
 function greet(g, fed = false) {
   g.page.greeting = { start: Date.now(), fed };
@@ -22949,7 +22993,7 @@ function companion(u, b, c, x, y, size, side = 1) {
   u.c.save();
   u.c.translate(cx, y + idle - lift);
   u.c.rotate(facing * pose.lean);
-  u.portrait(c, -size / 2, -size * .92, size);
+  spirit(u, c, 0, 0, size, { noShadow: true, happy: active ? Math.sin(t * Math.PI) : 0, walk: u.g.moving ? 1 : 0 });
   u.c.restore();
   if (!active) return;
   const showEmote = !reaction.fed && trait !== 3;
@@ -22982,6 +23026,84 @@ function companion(u, b, c, x, y, size, side = 1) {
   }
 }
 module.exports = { greet, companion };
+
+},
+"ui/spirit.js": function(module, exports, require) {
+// Draw the articulated portrait around its feet. Visual rhythms never advance encounter RNG.
+const { portrait } = require("core/portraits.js");
+const { species } = require("core/engine.js");
+const { brush } = require("core/book.js");
+
+const airborne = new Set([
+  'moth',
+  'bat',
+  'bird',
+  'firefly',
+  'ray',
+  'jelly',
+  'glider',
+  'owl',
+  'heron',
+  'letter',
+  'postship',
+  'chime'
+]);
+function poseAt(sp, now, opts) {
+  const offset = sp.id.charCodeAt(0) * 149 + sp.id.length * 333 + (opts.seed || 0) * 253;
+  const ms = now + offset,
+    t = ms / 1000;
+  const { happy = 0, hit = 0, cast = 0, walk = 0, tired = false, sleep = false } = opts;
+  const breath = Math.sin(t * (tired ? 4.7 : 2.9)),
+    step = Math.sin(t * 16) * walk;
+  const flap = Math.sin(t * 10),
+    alert = happy + cast;
+  return {
+    tail: 0.105 * Math.sin(t * 4) + 0.14 * alert * Math.sin(t * 16),
+    ear: Math.max(0, Math.cos(t * 2.1)) ** 12 * 0.21 - 0.23 * hit + 0.25 * happy,
+    wing: flap * (0.23 + 0.15 * alert),
+    step,
+    wave: alert * (0.84 + 0.15 * flap),
+    scarf: 0.115 * Math.sin(5 * t) + 0.24 * (walk + cast),
+    tilt: 0.027 * Math.sin(t * 2) + 0.12 * happy - 0.1 * hit + 0.075 * cast,
+    nod: breath * 1.35 + hit * 3 + happy * 2 + (tired ? 2 : 0),
+    closed: sleep || hit > 0.32 || happy > 0.48 || ms % 3370 < 142,
+    happy: happy > 0.48,
+    look: opts.look ?? Math.sin(t * 0.93) * 1.2,
+    lift: sleep
+      ? 0
+      : (airborne.has(sp.kind) ? 0.043 + 0.035 * Math.sin(t * 4.1) : 0.012 * (1 + breath)) +
+        0.044 * Math.abs(step) +
+        0.11 * happy +
+        0.045 * cast,
+    phase: t * 3.2
+  };
+}
+function spirit(u, pet, x, base, size, opts = {}) {
+  const sp = species(pet.id || pet);
+  const still = u.g.state.calm || opts.still;
+  const pose = still ? null : poseAt(sp, u.now, opts);
+  const hop = (pose?.lift || 0) * size;
+  const c = u.c;
+  if (!opts.noShadow) brush(c).oval(x, base + 2, size * 0.36 - hop * 0.39, size * 0.063, '#10353757');
+  c.save();
+  c.translate(x, base - hop);
+  if (!still) c.rotate((opts.lean || 0) + 0.035 * pose.step);
+  portrait(
+    c,
+    sp,
+    -size * 0.5,
+    -size * 0.92,
+    size,
+    size,
+    opts.flip,
+    pet.mail?.coat || 0,
+    null,
+    pose?.phase || 0,
+    pose
+  );
+  c.restore();
+}
+module.exports = { spirit, poseAt };
 
 },
 "ui/airmail.js": function(module, exports, require) {
@@ -24063,7 +24185,7 @@ function starter(u, g) {
   c.restore();
   const ty = y + title * 0.82 + 6;
   u.rect(109, ty - 12, 172, 24, '#103946d9', 12);
-  u.text('3.13.0   ·   风物邮局', 195, ty, 13, '#ffe7ad', true, 'center');
+  u.text('3.14.0   ·   林间回响', 195, ty, 13, '#ffe7ad', true, 'center');
   const b = brush(c),
     ground = scene * 0.83,
     by = end - 75,
@@ -24660,6 +24782,8 @@ module.exports = { explore };
 
 },
 "ui/field-view.js": function(module, exports, require) {
+const { undergrowth, scoutWave, markFind } = require("ui/habitat.js");
+const { spirit } = require("ui/spirit.js");
 const { glimmer } = require("ui/secret.js");
 const { art } = require("ui/item-art.js");
 const { fieldPortal, arrival } = require("ui/portal.js");
@@ -24671,7 +24795,7 @@ const { brush } = require("core/book.js");
 const { clamp, C } = require("ui/kit.js");
 const { stick, orb, ring } = require("ui/controls.js");
 const { choices, marker } = require("ui/wild-view.js");
-const { sightings, locate, approach, invitation } = require("core/forage.js");
+const { sightings, locate, approach, invitation, material } = require("core/forage.js");
 const {
   localPoint,
   worldPoint,
@@ -24780,7 +24904,7 @@ function stamp(u, x, y, home) {
   u.star(x + 8, y + 4, 3, '#ffe87a');
   u.star(x - 13, y - 14, 5, '#fffddd');
 }
-function objects(u, g, view, b, k) {
+function objects(u, g, view, b, scan) {
   const s = g.state;
 
   for (const o of sightings(g)) {
@@ -24795,6 +24919,8 @@ function objects(u, g, view, b, k) {
     const wave = s.calm ? 0 : Math.sin(u.now / 440 + (o.guest ? 0 : o.key)),
       y = ground - 10 + wave * 3;
     b.oval(x, ground + 6, 12, 4, '#3155334d');
+    const pickup = material(o);
+    markFind(u, b, scan, x, ground, pickup);
     if (o.slot != null) {
       const z = ground - 21 + (s.calm ? 0 : 3 * Math.sin(u.now / 350));
       b.oval(x, ground + 4, 20, 6, '#fff3a99c');
@@ -24839,9 +24965,16 @@ function objects(u, g, view, b, k) {
       if (selected || o.guest || tracked)
         marker(u, b, x, ground, false, tracked, selected || u.now - o.since < 2200);
       else u.star(x + 18, y - 22, 4 + wave * 2, '#fffbc7');
-      b.friend(o.kind, x, ground + Math.abs(wave) * 3, 49);
+      const walking = !Number.isInteger(point.x) || !Number.isInteger(point.y);
+      const near = Math.hypot(point.x - s.position.x, point.y - s.position.y) < 3;
+      spirit(u, o.kind, x, ground, 49, {
+        seed: Number(o.key) || 0,
+        walk: walking ? 1 : 0,
+        look: near ? Math.sign(s.position.x - point.x) * 2 : undefined,
+        happy: selected ? .65 : 0
+      });
     }
-    u.hit('find-' + o.key, x - 22, y - 23, 44, 44, () => approach(g, o, point), 'field');
+    u.hit('find-' + o.key, x - 22, pickup ? y - 23 : ground - 45, 44, pickup ? 44 : 48, () => approach(g, o, point), 'field');
   }
   if (s.region === 0 && s.mainStory.cursor < 2 && s.post.seals.length === 3) {
     const [x, y] = view.screen(worldPoint(0, { x: 12, y: 12 }));
@@ -24893,6 +25026,14 @@ function avatar(u, g, view, b, k, center, t, motion) {
   }
   if (!g.page.wild?.ready) {
     const cx = x + side * k * 1.05, cy = y + 6 - dy * frame * 9;
+    if (frame) {
+      for (let j = 0; j < 3; j++) {
+        const px = cx - dx * (j + t) * k * .33 + dy * (j % 2 ? 3 : -3);
+        const py = cy - dy * (j + t) * k * .33 + dx * (j % 2 ? 3 : -3);
+        b.oval(px, py, 3.7, 2.7, '#fff2beaa');
+        for (let d = -1; d <= 1; d++) b.dot(px + dx * 4 + dy * d * 3, py + dy * 4 - dx * d * 3, 1.3, '#fff2beaa');
+      }
+    }
     companion(u, b, g.leader, cx, cy, k * 1.13, side);
     if (!g.moving && (!motion || t >= 1)) {
       // Keep collectibles and wild encounters tappable when the companion overlaps them.
@@ -24913,8 +25054,21 @@ function avatar(u, g, view, b, k, center, t, motion) {
   if (g.spark && u.now - g.spark.at < 1200) {
     const f = g.state.calm ? 1 : (u.now - g.spark.at) / 1200,
       by = y - 79 - f * 37;
-    u.rect(x - 69, by - 14, 138, 28, '#174b43ec', 14);
-    u.text(g.spark.label, x, by, 14, '#ffe993', true, 'center');
+    const kind = g.spark.kind;
+    if (kind) {
+      // Lift the actual pickup into the receipt, independently of the save and reward.
+      const t = Math.min(1, f * 2.2);
+      const px = x - 48 * t + 22 * Math.sin(t * Math.PI);
+      const py = y - 20 + (by - y + 20) * t - 48 * Math.sin(t * Math.PI);
+      u.rect(x - 69, by - 16, 138, 32, '#174b43ec', 16);
+      u.text(g.spark.label, x + 15, by, 14, '#ffe993', true, 'center');
+      u.dot(px, py, 13, '#fff4b9');
+      if (kind === 'seal') u.icon('mail', px, py, '#a14733', .98);
+      else art(u, kind, px, py, 26);
+    } else {
+      u.rect(x - 69, by - 14, 138, 28, '#174b43ec', 14);
+      u.text(g.spark.label, x, by, 14, '#ffe993', true, 'center');
+    }
     for (let i = 0; i < 9; i++)
       u.star(x + Math.cos(i * 4) * f * 65, y - 28 + Math.sin(i * 4) * f * 62, (1 - f) * 6, '#ffed81');
   }
@@ -25052,9 +25206,9 @@ function hud(u, g) {
   orb(u, 'heal', 243, low + 17, 27, 'heal', '休息', () => (g.region.city ? g.route('center') : g.heal()));
   orb(u, '附近地点', 278, low - 73, 27, 'pin', '附近', () => g.go('routes'));
   if (g.page.hintUntil === undefined) g.page.hintUntil = u.now + (s.steps === 0 ? 4600 : 0);
-  if (u.now < g.page.hintUntil && s.steps === 0 && !g.moving) {
-    u.rect(25, low - 114, 215, 29, '#20493be6', 5);
-    u.text('点任务牌带路，或用摇杆移动', 132.5, low - 99, 12.5, '#fff6d1', true, 'center');
+  if (u.now < g.page.hintUntil && s.steps === 0 && !g.moving && !s.catalog.track && !event) {
+    u.rect(13, by + 29, 184, 27, '#16423dea', 13);
+    u.text('点伙伴探路 · 点林灵相遇', 105, by + 42, 12.5, '#fff6d1', true, 'center');
   } else if (s.effects.repel || s.effects.lure || g.moving) {
     u.rect(88, low - 101, 152, 28, '#20493be6', 5);
     u.text(
@@ -25093,19 +25247,16 @@ function field(u, g, atmosphere) {
     'map'
   );
   const b = brush(u.c);
-  atmosphere(u, -u.side, 0, 390 + u.side * 2, u.H, climate(u.now), view, center, k);
+  const weather = climate(u.now);
+  atmosphere(u, -u.side, 0, 390 + u.side * 2, u.H, weather, view, center, k);
+  undergrowth(u, b, view, center, k, weather);
   if (g.page.trailPath?.path.length) routeMarks(u, view, g.page.trailPath);
   fieldPortal(u,g,view,b,k,worldPoint);
-  objects(u, g, view, b, k);
+  objects(u, g, view, b, scoutWave(u, b, view, center));
   avatar(u, g, view, b, k, center, t, motion);
   arrival(u,g,view,a,k);
   if (contact) {
-    const [cx, cy] = view.screen(a);
-    const d = contact.at.x < s.position.x ? -1 : 1;
-    const x = cx + d * Math.max(71, k * 1.15),
-      y = cy + 5;
-    marker(u, b, x, y, true, s.catalog.track === contact.o.kind, false);
-    b.friend(contact.o.kind, x, y + (s.calm ? 0 : Math.sin(u.now / 290) * 2), 80);
+    u.rect(-u.side, 0, 390 + 2 * u.side, u.H, '#0b323993');
     u.hits = [];
     u.axis = null;
   }
@@ -25113,6 +25264,104 @@ function field(u, g, atmosphere) {
   hud(u, g);
 }
 module.exports = { field, navigation };
+
+},
+"ui/habitat.js": function(module, exports, require) {
+const { noise, palettes } = require("core/book.js");
+const { localPoint } = require("core/atlas.js");
+const { terrain } = require("core/world.js");
+
+function butterfly(b, x, y, t, color) {
+  b.at(x, y, 1, () => {
+    const spread = 0.35 + 0.65 * Math.abs(Math.sin(t * 8));
+    for (const d of [-1, 1]) {
+      b.oval(d * 4 * spread, -3, 4 * spread, 6, '#253d48', d * 0.62);
+      b.oval(d * 4 * spread, -3, 3 * spread, 5, color, d * 0.62);
+      b.oval(d * 3 * spread, 2, 2.9 * spread, 3, color, -d * 0.5);
+      b.dot(d * 5 * spread, -5, 1, '#fff8e0');
+    }
+    b.oval(0, 0, 1.2, 4, '#483536');
+  });
+}
+
+// Anchor details in the same world coordinates as the scrolling map.
+// Only sample tiles near the courier, even on a panoramic desktop.
+function undergrowth(u, b, view, center, k, t) {
+  const time = u.g.state.calm ? 0 : u.now / 1000;
+  const cx = Math.round(center.x),
+    cy = Math.round(center.y);
+  const reach = Math.min(11, Math.ceil((195 + u.side) / k) + 1);
+  const rain = t.sky === 1 || t.sky === 3;
+  for (let j = -10; j <= 10; j++)
+    for (let i = -reach; i <= reach; i++) {
+      const x = cx + i,
+        y = cy + j,
+        n = noise(x, y);
+      if (n < 0.47) continue;
+      const p = localPoint(x, y);
+      if (!p) continue;
+      const [px, py] = view.screen({ x, y });
+      if (py < 0 || py > u.H) continue;
+      const ground = terrain(p.x, p.y, p.region),
+        z = time + n * 43;
+      const d = Math.hypot(x - center.x, y - center.y);
+      if (ground === 'water' || (rain && n > 0.92 && (ground === 'path' || ground === 'ground'))) {
+        const f = z % 1;
+        b.oval(px, py, 4 + f * 12, 1 + f * 3, '#effffd6b');
+        b.oval(px, py, 3 + f * 12, 0.5 + f * 3, '#518e963b');
+      } else if (ground === 'grass') {
+        const bend = 4 * Math.sin(time * 2 + x * 0.7 + y * 0.4) + (d < 1.25 ? (i < 0 ? -6 : 6) : 0);
+        for (let l = -1; l <= 1; l++) {
+          const tip = px + 7 * l + bend;
+          b.path(l ? '#6abc79' : '#b1df74', null, 0, px - 2, py + 7, [tip, py - 6 - 4 * n], [px + 3, py + 7]);
+        }
+        if (n > 0.89) {
+          b.flower(px + bend, py - 4, 2.55, palettes[p.region][4]);
+          const a = px + 14 * Math.cos(z) + bend,
+            h = py - 24 - 11 * Math.sin(z * 1.6);
+          if (t.phase >= 3) {
+            b.dot(a, h, 7, '#fff08c49');
+            b.dot(a, h, 2, '#fffabe');
+          } else if (!rain && t.sky !== 4) butterfly(b, a, h, z, n > 0.96 ? '#9affff' : '#ffc036');
+        }
+      } else if (ground === 'tree' && n > 0.85) {
+        const f = (z * 0.43) % 1;
+        b.oval(px + 18 * Math.cos(f * 5), py - k + f * k, 5, 2.3, palettes[p.region][4], f * 6);
+      }
+    }
+}
+function scoutWave(u, b, view, center) {
+  const since = u.now - u.p.greeting?.start;
+  if (!(since >= 0 && since < 1100)) return;
+  const [x, y] = view.screen(center);
+  const calm = u.g.state.calm;
+  const r = calm ? 340 : 380 * (since / 1100);
+  const c = u.c;
+  c.save();
+  if (!calm) {
+    c.globalAlpha = 1 - since / 1100;
+    for (const d of [r, r * 0.88]) {
+      c.beginPath();
+      c.arc(x, y, d, 0, Math.PI * 2);
+      c.strokeStyle = '#fff5ab';
+      c.lineWidth = 2;
+      c.stroke();
+    }
+  }
+  c.restore();
+  return { x, y, r };
+}
+function markFind(u, b, scan, x, y, material) {
+  if (!scan) return;
+  const gap = scan.r - Math.hypot(scan.x - x, scan.y - y);
+  if (gap < 0 || (!u.g.state.calm && gap > 190)) return;
+  const f = u.g.state.calm ? 0.5 : gap / 190;
+  const size = 21 + 5 * Math.sin(f * Math.PI);
+  b.oval(x, y + 3, size + 3, 9, material ? '#ffe26d' : '#9dfaff');
+  b.oval(x, y + 3, size, 7, '#27654b');
+  u.star(x, y - 35 - 6 * Math.sin(f * Math.PI), 8, material ? '#ffcf41' : '#a2ffff');
+}
+module.exports = { butterfly, undergrowth, scoutWave, markFind };
 
 },
 "ui/portal.js": function(module, exports, require) {
@@ -25937,6 +26186,7 @@ module.exports = {store, room, pages, pattern};
 
 },
 "ui/wild-view.js": function(module, exports, require) {
+const { clearing } = require("ui/encounter.js");
 const { C, stitch, airmail } = require("ui/postal.js");
 const { miniature } = require("ui/insignia.js");
 const { typeText } = require("ui/kit.js");
@@ -25975,6 +26225,7 @@ function choices(u, g, contact) {
   // Let a tap on the scenery dismiss the encounter without consuming the animal.
   const top = u.top + 54;
   u.hit('wild-away', -u.side, top, 390 + 2 * u.side, y - top, leave, 'overlay');
+  clearing(u, g, contact, top, y);
   const hidden = arrival(u, contact, y);
   u.rect(12, y + 3, 366, 139, '#382a1970', 8);
   u.rect(12, y, 366, 139, C.card, 7, '#815f39', 1.4);
@@ -26021,11 +26272,135 @@ function choices(u, g, contact) {
 module.exports = { choices, marker };
 
 },
+"ui/encounter.js": function(module, exports, require) {
+const { brush, palettes } = require("core/book.js");
+const { species } = require("core/engine.js");
+const { climate } = require("core/post.js");
+const { spirit } = require("ui/spirit.js");
+const { cue, phase } = require("ui/scene-fx.js");
+const { butterfly } = require("ui/habitat.js");
+const { crest } = require("ui/elements.js");
+
+// The live map stays behind a small clearing. Only the visitor and prompt greet;
+// the rest of the landscape keeps the usual tap-to-leave action.
+function clearing(u, g, contact, top, end) {
+  const s = g.state,
+    sp = species(contact.o.kind),
+    b = brush(u.c),
+    c = u.c;
+  const t = s.calm ? 0 : u.now * 0.001,
+    h = end - top;
+  const x = 195,
+    y = top + h * 0.52 + Math.min(98, h * 0.2),
+    size = Math.min(193, h * 0.55);
+  const p = palettes[s.region],
+    night = climate(u.now).phase >= 3;
+  const key = 'hello-' + sp.id,
+    f = contact.hello ? phase(u, key, 790) : 1;
+  const done = f >= 1,
+    reaction = contact.hello || 0;
+  const happy = done ? 0 : Math.sin(f * Math.PI);
+  const entry = s.calm || contact.readyAt == null ? 1 : Math.min(1, Math.max(0, (u.now - contact.readyAt) / 430));
+  const r = Math.min(179, h * 0.455);
+  const mid = top + h * 0.52;
+  c.save();
+  c.translate(x, mid);
+  c.scale(1 - 0.16 * (1 - entry) ** 3, 1 - 0.16 * (1 - entry) ** 3);
+  c.translate(-x, -mid);
+  const halo = c.createRadialGradient(x, mid, 0, x, mid, r);
+  halo.addColorStop(0, '#fffcbe');
+  halo.addColorStop(0.72, night ? '#36686c' : '#95cf88');
+  halo.addColorStop(1, night ? '#163c54' : '#457b61');
+  b.dot(x, mid, r, halo, '#ffe396', 2);
+  c.beginPath();
+  c.arc(x, mid, r - 3, 0, Math.PI * 2);
+  c.clip();
+  const floor = y + 2;
+  b.oval(x, floor + 64, r + 14, 104, p[2]);
+  for (let i = 0; i < 12; i++) {
+    const d = i % 2 ? -1 : 1;
+    const tip = x + d * (r - 7),
+      z = floor - 12 - i * r * 0.047,
+      a = d * (0.55 + i * 0.11 + 0.07 * Math.sin(t * 1.3 + i));
+    b.oval(tip, z, 15, 39, p[1 + (i % 3)], a);
+    b.line('#d5ffa877', 1.5, tip, z, [tip - 30 * Math.sin(a), z + 30 * Math.cos(a)]);
+    if (i % 4 === 1) b.flower(tip - 31 * d, z, 3.2, '#ffe197');
+  }
+  b.oval(x, floor + 50, r * 0.95, 75, p[1]);
+  b.oval(x, floor + 43, r * 0.84, 60, p[0]);
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.4,
+      z = mid + Math.sin(a) * r * 0.84;
+    const px = x + Math.cos(a) * r * 0.83;
+    if (z < y - 20) u.star(px, z, 3 + 2 * Math.sin(t * 3 + i), '#fff6a9');
+    else b.flower(px, z, 4, '#ffef9a');
+  }
+  b.oval(x, floor, size * 0.55, 15, '#ffffc060');
+  if (!night) butterfly(b, x + r * 0.72, mid - r * 0.22 + Math.sin(t * 2) * 10, t, '#ffb854');
+  const tilt = reaction === 2 ? 0.22 * Math.sin(f * 2 * Math.PI) : 0;
+  spirit(u, sp.id, x, y, size, { happy, lean: tilt, look: Math.sin(t * 0.92) * 0.95 });
+  if (!done)
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.68 + 0.75,
+        px = x + Math.cos(a) * r * (0.49 + 0.44 * f),
+        py = mid + Math.sin(a) * r * 0.68 - 35 * f;
+      const k = happy * 8;
+      if (i % 3 === 0)
+        b.at(px, py, k / 9, () =>
+          b.path(
+            '#f56560',
+            '#fff4cb',
+            1.6,
+            0,
+            8,
+            [-17, -4, -7, -8],
+            [-2, -10, 0, -5],
+            [4, -11, 8, -7],
+            [15, -2, 0, 8]
+          )
+        );
+      else if (i % 3 === 1) crest(u, sp.type, px, py, k * 1.5);
+      else u.star(px, py, k, '#fff5a7');
+    }
+  c.restore();
+  const caption =
+    s.calm && reaction
+      ? '它回应了你！'
+      : reaction === 0
+        ? '点林灵打个招呼'
+        : reaction === 1
+          ? '它向你挥了挥手'
+          : reaction === 2
+            ? '它开心地晃了晃'
+            : '再打个招呼吧';
+  const cy = Math.min(end - 22, y + Math.min(43, h * 0.103));
+  u.rect(x - 88, cy - 18, 176, 36, '#123c40f5', 18, '#ffe293', 1.4);
+  crest(u, sp.type, x - 66, cy, 12);
+  u.text(caption, x + 10, cy, 14, '#fff7cf', true, 'center');
+  const half = Math.max(89, size * 0.59);
+  u.hit(
+    'greet-wild',
+    x - half,
+    y - size * 1.1,
+    half * 2,
+    cy + 20 - y + size * 1.1,
+    () => {
+      if (g.page.wild !== contact) return;
+      contact.hello = (reaction % 3) + 1;
+      cue(g, key);
+      g.tone(640 + 70 * reaction, 0.09);
+    },
+    'overlay'
+  );
+}
+module.exports = { clearing };
+
+},
 "ui/battle.js": function(module, exports, require) {
 const { crest } = require("ui/elements.js");
 const guardian = require("core/guardian.js");
 const held = require("core/held-effects.js");
-const { albumFrame, linen, airmail, strip } = require("ui/postal.js");
+const { linen, airmail, strip } = require("ui/postal.js");
 const { commands, moveKey } = require("ui/commands.js");
 const { tabs, turner } = require("ui/folio.js");
 const { info, compact } = require("ui/item-tip.js");
@@ -26036,7 +26411,9 @@ const { duet } = require("ui/duet.js");
 const { offer } = require("ads.js");
 const { C, typeText, clamp } = require("ui/kit.js");
 const { landscape, platform } = require("ui/landscape.js");
-const { eastBattle } = require("ui/east-battle.js");
+const { stage, footing } = require("ui/battle-glade.js");
+const { spirit } = require("ui/spirit.js");
+const focus = require("ui/battle-focus.js");
 const { species, TYPES, maxHP, multiplier, typesOf } = require("core/engine.js");
 const { WEATHERS, TERRAINS } = require("core/arena.js");
 const {
@@ -26132,8 +26509,7 @@ function field(u, g, b, y, h) {
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  if (!g.inRift() && g.region.field) eastBattle(u, g.state.region, y, h);
-  else landscape(u, y - h * 0.2, h * 1.2, false);
+  stage(u, g, b, y, h);
   if (b.finished && b.sentToCamp !== undefined) {
     const size = Math.min(151, h * 0.56),
       bottom = y + h * 0.85;
@@ -26146,7 +26522,10 @@ function field(u, g, b, y, h) {
       [b.companion || b.enemy, 265, true]
     ]) {
       platform(u, cx, bottom, size * 0.7);
-      u.portrait(partner, cx - size / 2, bottom - size * 0.92 + Math.sin(u.now / 360 + cx) * 2, size, flip);
+      spirit(u, partner, cx, bottom, size, {
+        flip,
+        happy: g.state.calm ? 0 : Math.max(0, Math.sin(u.now / 310 + cx))
+      });
       u.rect(cx - 49, bottom + 5, 98, 25, '#113947eb', 12);
       u.text(name(partner), cx, bottom + 17, 13, '#fff6db', true, 'center');
     }
@@ -26154,31 +26533,6 @@ function field(u, g, b, y, h) {
     ctx.restore();
     return;
   }
-  const regionTints = [
-    '',
-    '#488ec140',
-    '#d7743438',
-    '#70758752',
-    '#763e8d42',
-    '#7650ad46',
-    '#efce7933',
-    '#c4e4ff57',
-    '#3d789354'
-  ];
-  const tint = g.inRift() ? '#4125776b' : regionTints[g.state.region];
-  if (tint) u.rect(x, y, w, h, tint);
-  if (b.arena.weather) {
-    const rain = b.arena.weather === 'rain',
-      snow = b.arena.weather === 'snow',
-      sun = b.arena.weather === 'sun';
-    u.rect(x, y, w, h, sun ? '#ffd95a40' : snow ? '#eafaff57' : rain ? '#5075aa55' : '#cd994840');
-    for (let i = 0; i < 32; i++) {
-      const px = ((i * 53 + u.now * 0.016) % w) + x,
-        py = ((u.now * (rain ? 0.23 : 0.04) + i * 59) % h) + y;
-      u.rect(px, py, 2, rain ? 12 : 3, sun ? '#fff6ac' : '#ffffe6');
-    }
-  }
-
   function unit(c, ally, i) {
     const duo = b.doubles;
     const cx = duo ? 110 + i * 170 : ally ? 109 : 280;
@@ -26191,44 +26545,76 @@ function field(u, g, b, y, h) {
     const a = b.actors.get(c);
     pos.set(c, {
       x: cx,
-      y: sy - sz * 0.4, size: sz, top: boxY + boxH + 14
+      y: sy - sz * 0.4,
+      size: sz,
+      top: boxY + boxH + 14
     });
-    platform(u, cx, sy, sz * 0.93);
+    const highlight = c === active || (!ally && b.menu === 'aim' && c.hp);
+    footing(u, b, cx, sy, sz, highlight);
     ctx.save();
     const damage = fx?.foe === c ? fx.result.damage : 0;
     const calm = g.state.calm;
     const hp = damage && t < CONTACT ? c.hp + damage : c.hp;
-    if (!ally && hp && (b.boss || b.trial || b.ruin))
-      seal(u, c, cx, sy - sz*.42, sz, hp * 2 <= maxHP(c));
+    if (!ally && hp && (b.boss || b.trial || b.ruin)) seal(u, c, cx, sy - sz * 0.42, sz, hp * 2 <= maxHP(c));
     if (!hp) ctx.globalAlpha = 0.4;
-    const bounce = hp && !calm ? Math.sin(u.now / 330 + i + (ally ? 1.4 : 0)) * 2 : 0;
+    const response = focus.response(u, c);
     const dir = ally ? 1 : -1;
     const recovery = clamp((t - CONTACT) / (1 - CONTACT), 0, 1);
     const recoil = damage && !calm ? Math.sin(recovery * Math.PI * 1.5) * (1 - recovery) : 0;
     const attack = !calm && fx?.caster === c && MOVES[fx.moveId]?.power;
-    const lean = attack ? (t < .25 ? -5 * Math.sin(t * Math.PI * 4) :
-      15 * Math.sin((t - .25) / .75 * Math.PI)) : 0;
-    const shift = (lean - 17 * recoil) * (duo ? .55 : 1) * dir;
-    u.portrait(c, cx - sz / 2 + shift, sy - sz * .92 + bounce - Math.abs(recoil) * 8, sz, !ally && !duo);
+    const lean = attack
+      ? t < 0.25
+        ? -5 * Math.sin(t * Math.PI * 4)
+        : 15 * Math.sin(((t - 0.25) / 0.75) * Math.PI)
+      : 0;
+    const dodge =
+      !calm && fx?.foe === c && !fx.result.hit && MOVES[fx.moveId]?.power
+        ? Math.max(0, Math.sin(((t - 0.4) / 0.6) * Math.PI))
+        : 0;
+    const shift = (lean - 17 * recoil - 16 * dodge) * (duo ? 0.55 : 1) * dir;
+    const cast = fx?.caster === c && !calm ? Math.sin(t * Math.PI) : 0;
+    spirit(u, c, cx + shift, sy - Math.abs(recoil) * 8 - dodge * 5, sz, {
+      flip: !ally,
+      still: !hp,
+      seed: i + (ally ? 2 : 0),
+      cast,
+      hit: Math.abs(recoil),
+      lean: dir * (lean * 0.007 - recoil * 0.15 - dodge * 0.1 - (ally ? 0 : response * 0.12)),
+      happy: ally ? response : 0,
+      sleep: a.status === 'sleep',
+      tired: hp * 4 <= maxHP(c),
+      look: 1.45
+    });
+    focus.aura(u, c, a, cx + shift, sy - sz * 0.41, sz);
     ctx.restore();
-    const highlight = c === active || (!ally && b.menu === 'aim' && c.hp);
-    albumFrame(u, px, boxY, boxW, boxH, highlight);
+    focus.select(u, b, c, ally, i, cx, sy, sz, px, boxY, boxW, boxH, h);
+    const accent = highlight ? '#ffcf62' : ally ? '#b7eeb7' : '#ffce96';
+    u.rect(px, boxY + 3, boxW, boxH, '#12263477', 14);
+    u.rect(px, boxY, boxW, boxH, ally ? '#103f3def' : '#372e43ee', 14, accent, highlight ? 2.6 : 1.2);
     const limited = held.limited(c.heldItem);
-    u.text(name(c), px + 11, boxY + 16, duo ? 13.5 : 15, C.ink, true, 'left', limited ? 60 : 97);
+    u.text(name(c), px + 11, boxY + 16, duo ? 13.5 : 15, '#fffcec', true, 'left', limited ? 60 : 97);
     if (limited) {
       u.rect(px + 73, boxY + 6, 46, 20, a.heldUsed ? '#e1d8c4' : '#d6edcb', 8);
       art(u, c.heldItem, px + 83, boxY + 16, 18);
       u.text(a.heldUsed ? '已用' : '可用', px + 104, boxY + 16, 11, a.heldUsed ? C.dim : C.pine, true, 'center');
     }
-    u.text('Lv. ' + c.level, px + boxW - 11, boxY + 16, 12, C.dim, true, 'right', limited ? 33 : 47);
+    u.text('Lv. ' + c.level, px + boxW - 11, boxY + 16, 12, accent, true, 'right', limited ? 33 : 47);
     const hpY = boxY + (duo ? 29 : 44);
     const barW = boxW - (duo ? 86 : 22);
-    u.hp(c, px + 11, hpY, barW, hp);
+    u.bar(
+      px + 11,
+      hpY,
+      barW,
+      7,
+      hp,
+      maxHP(c),
+      hp * 4 <= maxHP(c) ? '#ed6a4a' : hp * 2 <= maxHP(c) ? '#ffbc42' : '#72d88c'
+    );
     if (damage && !calm && t >= CONTACT) {
       const unitWidth = barW / maxHP(c);
       u.rect(px + 11 + hp * unitWidth, hpY, damage * unitWidth * (1 - recovery), 7, '#f7ad43', 3);
     }
-    u.text(`${hp}/${maxHP(c)}`, px + boxW - 11, boxY + (duo ? 32 : 62), 11.5, C.ink, true, 'right', 66);
+    u.text(`${hp}/${maxHP(c)}`, px + boxW - 11, boxY + (duo ? 32 : 62), 11.5, '#fffce1', true, 'right', 66);
     if (!duo) {
       const types = typesOf(c);
       types.forEach((t, i) => crest(u, t, px + 18 + i * 17, boxY + 33, 8));
@@ -26237,13 +26623,22 @@ function field(u, g, b, y, h) {
         px + 13 + 17 * types.length,
         boxY + 33,
         11.5,
-        C.ink,
+        accent,
         true,
         'left',
         85 - 17 * types.length
       );
-      u.text('速度 ' + battleSpeed(c, a), px + boxW - 10, boxY + 33, 11.5, C.dim, false, 'right', 54);
-      u.text(hp && !c.hp ? '生命' : condition(b, c) || '生命', px + 11, boxY + 62, 11.5, a.status ? C.red : C.teal, true, 'left', 93);
+      u.text('速度 ' + battleSpeed(c, a), px + boxW - 10, boxY + 33, 11.5, accent, false, 'right', 54);
+      u.text(
+        hp && !c.hp ? '生命' : condition(b, c) || '生命',
+        px + 11,
+        boxY + 62,
+        11.5,
+        a.status ? '#ffbb86' : accent,
+        true,
+        'left',
+        93
+      );
     }
     if (!ally && b.menu === 'aim' && c.hp)
       u.hit('foe-' + i, px, boxY, boxW, h * 0.49, () => g.combat.act('aim-' + i));
@@ -26261,6 +26656,7 @@ function field(u, g, b, y, h) {
     ctx.restore();
   }
   feedback(u, pos, b.doubles);
+  focus.detail(u, b, y, h, condition);
   ctx.restore();
 }
 
@@ -26305,12 +26701,19 @@ function menu(u, g, b, ally) {
       const y = u.y + room / 2,
         r = Math.min(42, room * 0.45);
       u.rect(16, u.y, 358, room, '#e1ead3', 15);
-      u.portrait(g.leader, 76 - r, y - r, 2 * r);
-      u.portrait(target || b.enemy || b.foes[0], 314 - r, y - r, 2 * r, true);
-      for (let j = 0; j < 5; j++) {
-        const phase = g.state.calm ? 0 : Math.sin(u.now / 105 - j);
-        u.star(143 + 26 * j, y - 3 * phase, 7 + phase * 2, j % 2 ? C.teal : '#d5922a');
-      }
+      const actor = g.effect?.caster || g.leader;
+      const other = g.effect?.foe || target || b.enemy || b.foes[0];
+      const move = MOVES[g.effect?.moveId];
+      spirit(u, actor, 76, y + r * 0.84, 2 * r);
+      spirit(u, other, 314, y + r * 0.84, 2 * r, { flip: true });
+      if (move) {
+        crest(u, move.type, 149, y, 15);
+        u.text(move.name, 172, y, 15, C.ink, true, 'left', 95);
+      } else
+        for (let j = 0; j < 5; j++) {
+          const phase = g.state.calm ? 0 : Math.sin(u.now / 105 - j);
+          u.star(143 + 26 * j, y - 3 * phase, 7 + phase * 2, j % 2 ? C.teal : '#d5922a');
+        }
       u.y += room;
     }
     return;
@@ -27033,6 +27436,319 @@ function duet(u, g, b) {
   }
 }
 module.exports = { duet };
+
+},
+"ui/battle-glade.js": function(module, exports, require) {
+const { brush, palettes, noise } = require("core/book.js");
+const { climate } = require("core/post.js");
+const { mapForRun } = require("core/rift.js");
+const { eastBattle } = require("ui/east-battle.js");
+const { butterfly } = require("ui/habitat.js");
+
+let cache;
+// One 2x backdrop, independent of the viewport and animation clock.
+function backdrop(region, night) {
+  const canvas = wx.createCanvas();
+  canvas.width = 780;
+  canvas.height = 840;
+  const c = canvas.getContext('2d');
+  c.scale(2, 2);
+  const b = brush(c),
+    p = palettes[region],
+    peaks = [2, 3, 5, 7].includes(region);
+  const dusk = region === 2;
+  function wash(y, h, ...colors) {
+    const g = c.createLinearGradient(0, y, 0, y + h);
+    colors.forEach((v, j) => g.addColorStop(j / (colors.length - 1), v));
+    c.fillStyle = g;
+    c.fillRect(0, y, 390, h);
+  }
+  wash(
+    0,
+    254,
+    ...(night
+      ? ['#142452', '#415483', '#a8aac7']
+      : dusk
+        ? ['#d45e5b', '#ffac60', '#fff3b4']
+        : ['#329abe', '#8adddf', '#fff6b4'])
+  );
+  const sun = night ? '#fff1b2' : '#fffad3';
+  for (const [r, a] of [
+    [85, '20'],
+    [58, '36']
+  ])
+    b.dot(195, 129, r, sun + a);
+  for (let i = 0; i < 22; i++) {
+    const x = noise(i, 3) * 390,
+      y = 75 + noise(i, 4) * 101;
+    if (night) b.dot(x, y, 1 + noise(i, 7), '#fffbe4');
+    else b.oval(x, y, 22 + noise(i, 9) * 30, 3, '#fffff55a');
+  }
+  for (let layer = 0; layer < 2; layer++) {
+    const base = 260 + layer * 16;
+    for (let i = -1; i < 7; i++) {
+      const x = 70 * i + 12 * layer,
+        y = 134 + noise(i, region + layer) * 68 + layer * 38;
+      b.path(p[layer + 1], null, 0, x - 89, base, [x - 20, y + 26, x, y], [x + 25, y + 22, x + 96, base]);
+      if (peaks)
+        b.path('#fff1c1bb', null, 0, x - 24, y + 34, [x, y], [x + 27, y + 31], [x + 5, y + 18], [x - 7, y + 29]);
+    }
+  }
+  wash(127, 135, '#c7ffff00', night ? '#92bbe294' : '#fffdcfaa');
+  for (let i = 0; i < 65; i++) {
+    const x = i * 6,
+      top = 221 + 16 * Math.cos(x * 0.026) + noise(i, 6) * 20;
+    b.path(p[3] + 'a8', null, 0, x - 17, 283, [x, top - 28], [x + 18, 283]);
+  }
+  wash(256, 164, p[5], '#b1f0c1', p[2]);
+  for (let i = 0; i < 55; i++)
+    b.oval(390 * noise(i, 2), 262 + noise(i, 4) * 68, 17 * noise(i, 3), 1, '#fffadc9a');
+  for (const d of [1, -1]) {
+    c.save();
+    if (d < 0) {
+      c.translate(390, 0);
+      c.scale(-1, 1);
+    }
+    b.path(p[2], null, 0, 0, 222, [141, 279, 184, 274], [87, 292], [0, 286]);
+    for (let j = 0; j < 4; j++) {
+      const x = 147 - j * 44;
+      b.at(x, 270 - j * 5, 2.5 + j * 1.55, b.tree, p, noise(j, d), peaks || j % 2 === 1);
+    }
+    if (region === 6) b.at(93, 260, 3.5, b.cottage, '#bf6843', '信', true);
+    if (!peaks) {
+      b.path('#503d39', p[3], 3, -18, 322, [46, 234, 13, 159], [7, 113, 89, 55], [3, 7], [-35, 26]);
+      b.line('#985938', 6, 7, 260, [23, 205, 1, 136]);
+      for (let j = 0; j < 17; j++) {
+        const x = j * 8,
+          y = 146 - 11 * Math.sqrt(j) * 2 + noise(j, d) * 31;
+        b.dot(x, y, 27, p[3]);
+        b.dot(x + 3, y - 10, 25, p[2]);
+        b.dot(x + 2, y - 16, 18, p[1]);
+        b.dot(x + 12, y - 13, 6, p[4]);
+      }
+    }
+    c.restore();
+  }
+  b.path(p[2], null, 0, -1, 281, [195, 371, 391, 285], [391, 421], [-1, 421]);
+  b.path(p[1], null, 0, -1, 316, [195, 361, 391, 315], [391, 421], [-1, 421]);
+  for (let i = 0; i < 75; i++)
+    b.oval(noise(i, 13) * 390, 339 + noise(i, 17) * 83, 15 * noise(i, 7), 2, p[4] + '88');
+  for (let j = 0; j < 32; j++) {
+    const x = 13 * j,
+      y = 407 + 15 * Math.sin(j * 0.45);
+    b.oval(x, y, 21, 24, p[3]);
+    b.oval(x + 8, y - 8, 8, 19, p[2], j);
+    if (j % 3 === 0) b.flower(x, y - 18, 3.7, j % 2 ? '#ffac8c' : '#ffe980');
+  }
+  if (night) wash(140, 280, '#192c5500', '#17266265', '#192750aa');
+  return canvas;
+}
+
+function stage(u, g, b, y, h) {
+  const region = g.inRift() ? mapForRun(g.state.riftRun).habitat : g.state.region;
+  const night = (climate(u.now).phase >= 3 || [4, 5].includes(region) || g.inRift()) && b.arena.weather !== 'sun';
+  const time = g.state.calm ? 0 : u.now * 0.001,
+    pen = brush(u.c);
+  if (region >= 9) eastBattle(u, region, y, h);
+  else {
+    if (!cache || cache.region !== region || cache.night !== night)
+      cache = { region, night, image: backdrop(region, night) };
+    u.c.drawImage(cache.image, 0, y, 390, h);
+    const radius = Math.min(30, h * 0.07);
+    pen.dot(195, y + h * 0.307, radius, night ? '#fff1b2' : '#fffad3');
+    if (night)
+      for (const [dx, dz, r] of [
+        [-0.4, -0.34, 0.18],
+        [-0.12, -0.54, 0.09],
+        [0.42, 0.37, 0.22]
+      ])
+        pen.dot(195 + dx * radius, y + h * 0.307 + dz * radius, r * radius, '#e8c58a69');
+    for (let j = 0; j < 4; j++) {
+      const x = 196 + Math.sin(time * 0.72 + j) * 26;
+      pen.oval(x, y + h * (0.64 + j * 0.023), 10 + 5 * Math.cos(time + j), 1, '#fffddad6');
+    }
+    if (!night && !b.arena.weather && !b.doubles)
+      butterfly(
+        pen,
+        195 + 56 * Math.sin(time * 0.61),
+        y + h * (0.43 + 0.06 * Math.cos(time * 1.83)),
+        time,
+        '#ffbd54'
+      );
+    for (let i = 0; i < 20; i++) {
+      const f = (time * 0.15 + noise(i, 6)) % 1,
+        x = noise(i, 8) * 390 + Math.sin(6 * f + i) * 15,
+        z = y + h * (0.23 + 0.7 * (night ? 1 - f : f));
+      if (night) {
+        pen.dot(x, z, 6, '#ffffa529');
+        pen.dot(x, z, 1.6, '#fffcbf');
+      } else pen.oval(x, z, 3 + Math.sin(i + time), 1.65, palettes[region][4], f * 7);
+    }
+  }
+  if (g.inRift()) u.rect(0, y, 390, h, '#43176354');
+  const w = b.arena.weather;
+  if (!w) return;
+  u.rect(0, y, 390, h, { rain: '#33457159', snow: '#bdedff50', sun: '#ffca523f', sand: '#df914350' }[w]);
+  for (let i = 0; i < 45; i++) {
+    const f = (noise(i, 9) + time * (w === 'rain' ? 0.83 : 0.15)) % 1;
+    const x = (noise(i, 7) * 390 + time * (w === 'sand' ? 121 : 19)) % 390,
+      z = y + h * f;
+    if (w === 'rain') pen.line('#edfaffad', 1.6, x, z, [x - 4, z + 13]);
+    else if (w === 'snow') pen.dot(x, z, 1 + noise(i, 9) * 2, '#ffffffdf');
+    else if (w === 'sand') pen.oval(x, z, 11, 1, '#ffe3a499');
+    else u.star(x, z, 3, '#fff4ab');
+  }
+}
+function footing(u, b, x, y, size, active) {
+  const pen = brush(u.c),
+    r = Math.min(84, size * 0.49);
+  const time = u.g.state.calm ? 0 : u.now * 0.001;
+  const terrain = b.arena.terrain;
+  const color =
+    { grass: '#b4ff86', electric: '#ffdc50', psychic: '#faabff' }[terrain] || (active ? '#ffda67' : '#faecb6');
+  pen.oval(x, y + 6, r, r * 0.19, '#103e3dd6');
+  pen.oval(x, y + 2, r, r * 0.19, color);
+  pen.oval(x, y + 1, r - 2, r * 0.165, terrain ? '#395568' : '#558669');
+  if (terrain || active)
+    for (let i = 0; i < 12; i++) {
+      const a = time * 1.7 + (i * Math.PI) / 6,
+        px = x + r * Math.cos(a),
+        py = y + r * 0.19 * Math.sin(a);
+      if (terrain === 'grass') pen.oval(px, py - 5, 6, 3, color, a);
+      else if (terrain === 'electric')
+        pen.line(color, 2, px, py, [px + 4, py - 6], [px, py - 7], [px + 5, py - 14]);
+      else u.star(px, py, 4, color);
+    }
+}
+module.exports = { stage, footing };
+
+},
+"ui/battle-focus.js": function(module, exports, require) {
+const { species, TYPES, typesOf, multiplier, maxHP } = require("core/engine.js");
+const { equippedMoves, remainingPP } = require("core/moves.js");
+const { cue, phase, sparkle } = require("ui/scene-fx.js");
+const { crest } = require("ui/elements.js");
+const { brush } = require("core/book.js");
+
+function ready(b) {
+  return !b.finished && !b.busy && ['main', 'moves'].includes(b.menu);
+}
+function select(u, b, c, ally, i, x, base, size, boxX, boxY, boxW, boxH, h) {
+  if (!ready(b) || !c.hp) return;
+  const key = (ally ? 'cheer-' : 'inspect-') + i;
+  const focus = () => {
+    if (!ready(b) || u.g.battle !== b || u.g.page !== u.p) return;
+    const p = u.p;
+    if (p.focus?.c === c) delete p.focus;
+    else {
+      p.focus = { c, ally, key };
+      cue(u.g, key);
+      u.g.tone(ally ? 780 : 510, 0.08);
+    }
+    u.g.invalidate();
+  };
+  const hit = Math.min(159, Math.max(52, size));
+  u.hit(key, x - hit / 2, base - hit * 0.95, hit, hit, focus, 'key');
+  u.hit(key + '-panel', boxX, boxY, boxW, boxH, focus, 'key');
+  if (u.p.focus?.c === c) sparkle(u, key, x, base - size * 0.48, Math.min(92, size * 0.61));
+  if (!b.doubles && h > 260 && b.menu === 'main') {
+    const y = base + (h * 0.14 - 24) / 2 + 4;
+    u.rect(x - 45, y, 90, 24, '#103539ed', 12, ally ? '#c1eba4' : '#f4d18c');
+    u.text(u.p.focus?.c === c ? '收起' : ally ? '打气 ♡' : '查看弱点', x, y + 12, 12, '#fff6ce', true, 'center');
+    u.hit(key + '-label', x - 55, base + hit * 0.05, 110, h * 0.14 - hit * 0.05, focus, 'key');
+  }
+}
+function response(u, c) {
+  const f = u.p.focus;
+  if (f?.c !== c || !ready(u.g.battle)) return 0;
+  return Math.sin(phase(u, f.key, 740) * Math.PI);
+}
+
+// Use live stages, PP and both defensive types. This panel never queues an order.
+function detail(u, b, y, height, condition) {
+  const f = u.p.focus;
+  if (!ready(b) || !f) return;
+  const { c, ally } = f;
+  const actor = b.actors.get(c);
+  const types = typesOf(c);
+  const color = ally ? '#bdf49c' : '#ffda8e';
+  const name = species(c.id).name;
+  const text = condition(b, c);
+  const h = 94,
+    top = y + (b.doubles && !ally ? height - h - 4 : 5);
+  u.rect(11, top, 368, h, '#0a2d35fa', 16, color, 1.6);
+  u.text(name, 25, top + 19, 16, color, true, 'left', 94);
+  u.text(c.hp + '/' + maxHP(c), 120, top + 19, 13, '#fffbe7', true, 'left', 76);
+  u.text(text || (ally ? '收到鼓励 · 不占回合' : '属性分析'), 197, top + 19, 12, color, true, 'left', 131);
+  u.dot(357, top + 20, 13, '#ffeabc');
+  u.text('×', 357, top + 19, 20, '#273a36', true, 'center');
+  if (ally) {
+    equippedMoves(c).forEach((m, j) => {
+      const x = 36 + 165 * (j % 2),
+        z = top + 48 + 25 * Math.floor(j / 2),
+        n = remainingPP(m, actor);
+      crest(u, m.type, x, z, 10);
+      u.text(m.name, x + 15, z, 13, '#fffce2', true, 'left', 90);
+      u.text(n === Infinity ? '∞' : n + '/' + m.pp, x + 144, z, 12, n ? '#bef1ce' : '#ffac98', true, 'right');
+    });
+  } else {
+    const incoming = Object.keys(TYPES).map((id) => [id, multiplier(id, types)]);
+    for (const [j, caption] of ['弱点', '抵抗'].entries()) {
+      const arr = incoming.filter(([, v]) => (j ? v < 1 : v > 1)).sort((a, b) => (j ? a[1] - b[1] : b[1] - a[1]));
+      const z = top + 48 + 26 * j;
+      u.text(caption, 26, z, 13, j ? '#a5ede5' : '#ffb88e', true);
+      if (!arr.length) u.text('无', 77, z, 13, '#f5f6f2');
+      const step = Math.min(68, 294 / arr.length);
+      arr.forEach(([id], i) => {
+        const x = 78 + i * step;
+        crest(u, id, x, z, Math.min(10, step * 0.35));
+        if (step > 39) u.text(TYPES[id].name, x + 12, z, 12, '#fff9db', true, 'left', step - 14);
+      });
+    }
+  }
+  u.hit(
+    'close-focus',
+    11,
+    top,
+    368,
+    h,
+    () => {
+      delete u.p.focus;
+      u.g.invalidate();
+    },
+    'key'
+  );
+}
+function aura(u, c, actor, x, y, size) {
+  if (!c.hp) return;
+  const b = brush(u.c),
+    t = u.g.state.calm ? 0 : u.now / 510;
+  if (actor.shield || actor.protected) {
+    b.dot(x, y, size * 0.49, '#78e8ff30', '#adf4fc', 2);
+    for (let j = 0; j < 3; j++)
+      u.star(x + Math.cos(t + j * 2.1) * size * 0.49, y + Math.sin(t + j * 2.1) * size * 0.49, 5, '#eeffff');
+  }
+  if (actor.status) {
+    const z = y - size * 0.32,
+      color = {
+        burn: '#ff8133',
+        poison: '#e595ff',
+        frostbite: '#abffff',
+        blind: '#b6afdc',
+        paralysis: '#ffdc51',
+        sleep: '#f2f6fe'
+      }[actor.status];
+    for (let j = 0; j < 3; j++) {
+      const px = x + (j - 1) * size * 0.24,
+        py = z + 4 * Math.sin(t * 2 + j);
+      if (actor.status === 'sleep') u.text('Z', px, py, 12 + j * 2, color, true, 'center');
+      else if (actor.status === 'paralysis')
+        b.line(color, 3, px + 2, py - 7, [px - 4, py], [px + 3, py], [px - 2, py + 8]);
+      else b.dot(px, py, 4, color, '#483756', 1);
+    }
+  }
+}
+module.exports = { select, detail, aura, response };
 
 },
 "core/move-effects.js": function(module, exports, require) {
@@ -30340,7 +31056,7 @@ const journal = {
     }
   ],
   settings: (g, p, s) => [
-    '游戏设置 · 3.13.0',
+    '游戏设置 · 3.14.0',
     g.saveError ? '保存失败' : '自动保存 · ' + g.record.slot + ' 号档',
     (u) => {
       vista(u, 16, u.y, 358, u.flex(87), s.region, { house: true, pic: g.leader });
@@ -30896,6 +31612,7 @@ window.__OHMYGAME_PLAYTEST__ = () => {
     Math.max(0, require('core/nursery.js').HATCH_STEPS - (steps - nest.started));
   return {
     encounter: g.page.wild?.o.kind, event: g.page.wild?.o.title,
+    wildGreetings: g.page.wild?.hello, battleFocus: g.page.focus?.key,
     resumeInvite: !!g.page.resumeInvite,
     bossIntro: app.ui.hits.some(h => h.id === 'skip-boss'),
     harmony: g.battle?.song?.complete, notesPlayed: g.battle?.song?.cursor,

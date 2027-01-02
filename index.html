@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#153e33">
 <link rel="icon" href="data:,">
-<title>森野纪行 3.11.0 · 日晷与星羽</title>
+<title>森野纪行 3.12.0 · 森野绘卷</title>
 <style>
 :root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
@@ -18,7 +18,7 @@ button{margin:5px;padding:12px;border:1px solid #886844;border-radius:5px;backgr
 button:last-child{background:#b24531;color:#fff5d8}
 #find input{font:inherit;display:block;border:1px solid #b8ceb6;font-size:16px;color:#173e3e;border-radius:10px;width:min(57vw,240px);padding:12px;margin:15px auto}
 </style>
-<meta name="wildkeep-version" content="3.11.0">
+<meta name="wildkeep-version" content="3.12.0">
 </head>
 <body>
 <main>
@@ -207,6 +207,7 @@ function start(screen, video = videoPlayer(wx)) {
               portal: g.state.calm ? 0 : 48,
               nursery: !g.state.calm && g.page.tab !== 'lines' ? 66 : 0,
               memory: g.state.calm ? 0 : 100,
+              journal: g.state.calm ? 0 : 100,
               team: 135,
               partner: 135,
               starter: 32,
@@ -3569,7 +3570,8 @@ const { button: paintButton, dock, medallion } = require("ui/buttons.js");
 const { portrait: paintPartner } = require("core/portraits.js");
 const { species, TYPES, typesOf, maxHP } = require("core/engine.js");
 const W = 390;
-const { C, strip, seam } = require("ui/postal.js");
+const { miniature } = require("ui/insignia.js");
+const { C, strip } = require("ui/postal.js");
 const { lettering } = require("core/lettering.js");
 const typeText = (c) =>
   typesOf(c)
@@ -3881,21 +3883,26 @@ class Kit {
     return dock(this, false);
   }
   header(title, subtitle = '', back = this.g.pages.length > 1) {
-    const x = back ? 51 : 19,
+    const x = 54,
       y = this.top;
     strip(this, 0, y + 49);
     if (back) {
       const by = medallion(this, 26, y + 22, 17.5, 'soft', this.g.pressed === '返回');
       this.icon('back', 26, by, '#593a27', 1.24);
       this.hit('返回', 0, y, 50, 49, () => this.g.back(), 'key');
-    }
-    this.text(title, x, y + 21, 22, '#fff4cf', true, 'left', subtitle ? 198 : W - x - 15);
+    } else miniature(this, this.g.pages[0].name, 29, y + 21, 34);
+    this.text(title, x, y + 22, 21, '#fff9df', true, 'left', subtitle ? 184 : W - x - 15);
     if (subtitle) {
       if (title === '旅行背包') {
         this.rect(273, y + 4, 101, 33, C.card, 5, C.line);
         this.icon('coin', 291, y + 20.5);
         this.text(this.g.state.coins, 357, y + 20.5, 15, C.ink, true, 'right', 56);
-      } else this.text(subtitle, 370, y + 22, 13, '#ffdf95', true, 'right', 122);
+      } else {
+        this.font(13, true);
+        const width = Math.min(132, this.c.measureText(subtitle).width + 25);
+        this.rect(376 - width, y + 8, width, 28, '#0b3836bd', 14, '#96c99463');
+        this.text(subtitle, 376 - width / 2, y + 22, 13, '#ffdf91', true, 'center', width - 14);
+      }
     }
     return y + 49;
   }
@@ -3932,9 +3939,10 @@ class Kit {
   }
   title(title, detail = '') {
     this.y += 5;
-    this.text(title, 18, this.y + 14, 16, C.ink, true, 'left', detail ? 220 : 354);
+    this.star(24, this.y + 14, 7, '#e6a139');
+    this.text(title, 37, this.y + 14, 16, C.ink, true, 'left', detail ? 187 : 335);
     if (detail) this.text(detail, 372, this.y + 15, 12, C.dim, false, 'right', 143);
-    seam(this, 18, this.y + 30, 354);
+
     this.y += 37;
   }
   para(value, ink = C.dim, size = 14) {
@@ -3954,23 +3962,24 @@ class Kit {
   tabs(list, height = 42) {
     const w = 358 / list.length,
       y = this.y;
-    this.rect(16, y + height - 1, 358, 1, C.line);
+    this.rect(16, y, 358, height, '#244e4620', 14, '#355e4329');
     list.forEach(([label, fn, theme, hint, id], i) => {
-      const x = 16 + w * i;
-      if (theme === 'green') this.button(x + 1, y, w - 2, height, label, fn, theme, hint, id);
-      else {
-        this.text(
-          label,
-          x + w / 2,
-          y + height / 2 + (this.g.pressed === id ? 2 : 0),
-          w < 84 ? 13 : 14,
-          C.ink,
-          true,
-          'center',
-          w - 6
-        );
-        this.hit(id, x, y, w, height, fn, 'key');
-      }
+      const x = 16 + w * i,
+        on = theme === 'green';
+      const cy = y + height * 0.5 + (this.g.pressed === id ? 1 : 0);
+      if (on) this.rect(x + 2, y + 2, w - 4, height - 4, C.pine, 12);
+      this.text(
+        label,
+        x + w / 2,
+        cy - (hint ? 7 : 0),
+        w < 84 ? 13 : 14,
+        on ? C.card : C.ink,
+        true,
+        'center',
+        w - 8
+      );
+      if (hint) this.text(hint, x + w / 2, cy + 10, 11, on ? C.mint : C.dim, false, 'center', w - 6);
+      this.hit(id, x, y, w, height, fn, 'key');
     });
     this.y += height + 10;
   }
@@ -3990,14 +3999,18 @@ class Kit {
       h = Math.max(pic || icon ? 79 : 54, 48 + lines.length * 19);
     this.y += h + 9;
     if (y + h < this.min || y > this.max) return;
-    this.rect(16, y, 358, h, selected ? C.mint : color, 6, selected ? '#7eab70' : C.line, selected ? 1.6 : 1);
+    this.rect(16, y, 358, h, selected ? C.mint : color, 14, selected ? '#7eab70' : C.line, selected ? 1.6 : 1);
     if (pic) {
       this.rect(26, y + h / 2 - 27, 54, 54, '#eef0df', 14);
       this.portrait(pic, 25, y + h / 2 - 28, 56);
     }
     if (icon) {
       this.dot(53, y + h / 2, 23, C.mint);
-      this.icon(icon, 53, y + h / 2, C.pine, 1.25);
+      if (
+        ['team', 'mail', 'map', 'journal', 'trail', 'flag', 'bag', 'star', 'deck', 'dex', 'heal'].includes(icon)
+      )
+        miniature(this, icon, 53, y + h / 2, 36);
+      else this.icon(icon, 53, y + h / 2, C.pine, 1.25);
     }
     this.text(title, start, y + 24, 15.5, C.ink, true, 'left', width - (tag ? 76 : 0));
     if (tag) this.text(tag, start + width, y + 24, 12, C.teal, true, 'right', 75);
@@ -4012,7 +4025,7 @@ class Kit {
     const lines = this.lines(n.text, width - 31, 14, true).slice(0, 4),
       h = 19 + lines.length * 21;
     const y = bottom != null ? bottom - h : this.top + (this.p.name === 'battle' ? 125 : 48);
-    this.rect(x, y, width, h, '#20493bf7', 5, C.line);
+    this.rect(x, y, width, h, '#103f3ff7', 16, '#ffda81');
     lines.forEach((l, i) => this.text(l, x + width / 2, y + 20 + i * 21, 14, '#fffbe5', true, 'center'));
   }
 }
@@ -4030,27 +4043,44 @@ module.exports = {
 const { miniature } = require("ui/insignia.js");
 const { ready } = require("core/catalog.js");
 const { ready: hatchReady } = require("core/nursery.js");
-const { C, stitch, seam, stamp } = require("ui/postal.js");
+const { C, wash } = require("ui/postal.js");
 // Button roles are shared by menus, the field HUD and both battle systems.
 const skins = {
-  soft: [C.card, C.ink, '#92734d', '#aa885978'],
-  mint: ['#e0e6bf', C.pine, '#758458', '#7492589e'],
-  green: [C.red, C.card, '#813625', '#ffdeafa1'],
-  yellow: [C.red, C.card, '#813625', '#ffdeafa1'],
-  red: ['#ffe1c9', '#872d23', '#ae5341', '#b44b3294'],
-  off: ['#e4d9bf', '#776b53', '#c5b28e', null]
+  soft: ['#fffef2', C.ink, '#c0a77f', '#fff2d5'],
+  mint: ['#ebf9dd', '#174f44', '#82b28f', '#c1e8c8'],
+  green: ['#228477', '#fffdf0', '#0e4e48', '#126257'],
+  yellow: ['#ffd975', '#573319', '#ad641f', '#ffb537'],
+  red: ['#ffe6d6', '#892e26', '#bf7856', '#ffcfac'],
+  off: ['#e9e6d7', '#736e62', '#cfc6b4', '#e2ddcb']
 };
 function face(u, x, y, w, h, theme, pressed = false) {
-  const [fill, , edge, thread] = skins[theme] || skins.soft;
-  const t = y + (pressed ? 2 : 0);
-  if (!pressed && theme !== 'off') u.rect(x, y + 2.5, w, h, '#63452842', 5);
-  u.rect(x, t, w, h, fill, 5, edge, 1.25);
-  if (thread && h >= 32 && w >= 48) stitch(u, x, t, w, h, thread);
-  if (pressed) u.rect(x, t, w, h, '#40231718', 5);
+  const [a, , edge, b] = skins[theme] || skins.soft;
+  const t = y + (pressed ? 2 : 0),
+    r = Math.min(14, h * 0.34);
+  if (!pressed && theme !== 'off') u.rect(x, y + 2.7, w, h, edge, r);
+  u.rect(x, t, w, h, wash(u, t, h, a, b), r, edge, 1.15);
+  if (theme !== 'off') u.rect(x + 1.5, t + 1.5, w - 3, h - 3, '#00000000', r - 1, '#ffffff54', 1.3);
+  if (pressed) u.rect(x, t, w, h, '#103e361e', r);
   return t + h / 2;
 }
 const topics = ['map', 'ball', 'fire', 'deck', 'team', 'mail', 'journal', 'star', 'flag'];
 const symbols = {
+  阵容预设: 'team',
+  章节路线: 'map',
+  卡牌图鉴: 'deck',
+  记入手记: 'journal',
+  去找邮票: 'mail',
+  打开邮局: 'post',
+  恢复本机备份: 'heal',
+  备份当前进度: 'journal',
+  领取奖励: 'star',
+  开始挑战: 'fire',
+  沿微光寻路: 'explore',
+  研究委托: 'dex',
+  选择伙伴: 'team',
+  设为领队: 'flag',
+  查看详情: 'dex',
+  加入同行队伍: 'team',
   出牌: 'deck',
   改用林笛: 'ball',
   继续打牌: 'deck',
@@ -4115,7 +4145,7 @@ function button(u, x, y, w, h, label, fn, theme, hint, id) {
     if (icon === 'coin') u.icon('coin', pos, mid);
     else miniature(u, icon, pos, mid, big ? 31 : 25);
   }
-  if (big && primary && span + 78 < w) u.icon('arrow', x + w - 23, mid, C.card, 0.85);
+  if (big && primary && span + 78 < w) u.icon('arrow', x + w - 23, mid, fg, 0.85);
   const max = w - (show ? (big ? 78 : 43) : 14);
   u.text(label, cx, mid - (hint ? 9 : 0), size, fg, true, 'center', max);
   if (hint) u.text(hint, x + w / 2, mid + 10.5, 11.8, fg, false, 'center', w - 15);
@@ -4174,19 +4204,14 @@ function fieldButton(u, id, x, y, r, icon, caption, bright) {
       weather: 'weather',
       blast: 'ball'
     }[id] || icon;
-  const circle = ['附近地点', 'heal', '秘境选项', 'dash', 'blast'].includes(id);
-  const c = u.c;
-  c.save();
-  c.translate(x, cy);
-  if (circle) medallion(u, 0, 0, r, bright ? 'yellow' : 'soft');
-  else {
-    c.rotate(['世界全图', 'trail', 'reports', 'week'].includes(id) ? 0.06 : -0.045);
-    const w = Math.min(50, r * 2);
-    stamp(u, -w / 2, -r, w, r * 2, C.card);
-  }
-  miniature(u, symbol, 0, -8, Math.min(32, 1.11 * r));
-  u.text(caption, 0, r - 13, 12.5, C.ink, true, 'center', r * 1.56);
-  c.restore();
+  const plate = bright ? '#ffdb70' : '#fffbee';
+  u.dot(x, cy + 2, r + 1, '#12352d75');
+  u.dot(x, cy, r + 1, '#865738');
+  u.dot(x, cy, r, plate);
+  u.dot(x, cy, r - 2, bright ? '#ffc953' : '#dff2d8');
+  miniature(u, symbol, x, cy - 6, Math.min(34, 1.26 * r));
+  u.rect(x - r + 2, cy + r - 17, r * 2 - 4, 18, '#124b47', 8, '#ffe2a4', 1);
+  u.text(caption, x, cy + r - 8, 12, '#ffffec', true, 'center', r * 1.6);
 }
 const pages = ['explore', 'post', 'team', 'bag', 'dex', 'journal'];
 const names = ['探索', '邮局', '伙伴', '背包', '图鉴', '手记'];
@@ -4195,10 +4220,8 @@ function dock(u, floating) {
     s = g.state,
     h = floating ? 67 : 65,
     y = u.H - u.bottom - h;
-  u.rect(0, y, 390, h + u.bottom + 2, C.pine);
-  u.rect(0, y, 390, 4, '#d6ac6a');
-  seam(u, 0, y + 8, 390, '#f1d5948c');
-  seam(u, 0, y + h - 3, 390, '#f1d5948c');
+  u.rect(0, y, 390, h + u.bottom + 2, wash(u, y, h, '#195c51', '#0f3b3e'));
+  u.rect(0, y, 390, 2, '#ffdc85');
   pages.forEach((id, i) => {
     const x = 32.5 + 65 * i,
       key = 'nav-' + id,
@@ -4207,13 +4230,14 @@ function dock(u, floating) {
     c.save();
     c.translate(x, y + (g.pressed === key ? 2 : 0));
     if (on) {
-      c.rotate(-0.062);
-      u.rect(-26, 1, 52, h - 5, '#11251882', 5);
-      u.rect(-26, -2, 52, h - 5, C.card, 5, '#b29162');
-      stitch(u, -26, -2, 52, h - 5);
+      u.rect(-28, 4, 56, h - 8, '#12383d', 17);
+      u.rect(-27, 3, 54, h - 8, wash(u, 3, h, '#fff7b9', '#fdb847'), 16, '#fff6ce', 1.6);
+      u.star(-19, 15, 4, '#ffffff');
+      u.star(18, 31, 3, '#ffffff');
     }
-    miniature(u, id, 0, on ? 17 : 23, 32);
-    u.text(names[i], 0, h - (on ? 22 : 16), 13, on ? C.red : C.card, true, 'center');
+    if (id === 'team' && g.leader) u.portrait(g.leader, -19, 4, 38);
+    else miniature(u, id, 0, 23, on ? 37 : 33);
+    u.text(names[i], 0, h - 15, 13.2, on ? '#57341f' : '#fff7dc', true, 'center');
     if (
       !on &&
       ((id === 'dex' && ready(s)) ||
@@ -11302,19 +11326,19 @@ module.exports = {grades, types, milestones, level, capacity, offer, blocked, bu
 "ui/postal.js": function(module, exports, require) {
 // A · 林间邮册. Decorative ink, paper and trim have no interactive geometry.
 const C = {
-  paper: '#f4e6c4',
-  sand: '#ecdbb1',
-  card: '#fff5d8',
-  line: '#b89a70',
-  ink: '#274936',
-  dim: '#685b41',
-  pine: '#20493b',
-  mint: '#e0e6bf',
-  sage: '#699651',
-  gold: '#e5b65d',
-  brown: '#845228',
-  red: '#b24531',
-  teal: '#356b50'
+  paper: '#fff4db',
+  sand: '#f3deae',
+  card: '#fffbee',
+  line: '#d1ba8e',
+  ink: '#193f3e',
+  dim: '#625d4a',
+  pine: '#104d49',
+  mint: '#d9efdb',
+  sage: '#509d67',
+  gold: '#f5b544',
+  brown: '#885129',
+  red: '#bd492d',
+  teal: '#18735f'
 };
 
 function dashed(u, ink, width, pattern, path) {
@@ -11338,21 +11362,35 @@ function seam(u, x, y, w, ink = '#b59463') {
 function stitch(u, x, y, w, h, ink = '#b195658c', inset = 4.5) {
   dashed(u, ink, 1, [3, 2.5], (c) => c.rect(x + inset, y + inset, w - 2 * inset, h - 2 * inset));
 }
+function wash(u, y, h, ...colors) {
+  const g = u.c.createLinearGradient(0, y, 0, y + Math.max(1, h));
+  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+  return g;
+}
 function linen(u, y, end) {
-  u.rect(0, y, 390, end - y, C.paper);
+  u.rect(0, y, 390, end - y, wash(u, y, end - y, '#e9f2dc', '#fff6df', '#f8e9cb'));
   const c = u.c;
-  c.beginPath();
-  for (let x = 0; x < 390; x += 5) {
-    c.moveTo(x + 0.5, y);
-    c.lineTo(x + 0.5, end);
+  for (const dir of [-1, 1]) {
+    c.save();
+    c.translate(dir < 0 ? 390 : 0, y);
+    c.scale(dir, 1);
+    for (let j = 0; j < 13; j++) {
+      const t = ((j + 0.7) * (end - y)) / 14;
+      u.path(
+        [
+          [0, t],
+          [6, t - 10],
+          [12, t - 12],
+          [10, t - 6]
+        ],
+        '#529e7126',
+        1,
+        true
+      );
+      u.dot(5, t + 10, 1.8, '#c39b5150');
+    }
+    c.restore();
   }
-  for (let t = y; t < end; t += 5) {
-    c.moveTo(0, t + 0.5);
-    c.lineTo(390, t + 0.5);
-  }
-  c.strokeStyle = '#9663320d';
-  c.lineWidth = 0.8;
-  c.stroke();
 }
 function tape(u, x, y, w = 42, angle = -0.09) {
   const c = u.c;
@@ -11394,20 +11432,38 @@ function check(u, x, y) {
 }
 function albumFrame(u, x, y, w, h, on = false) {
   if (y + h < u.min || y > u.max) return;
-  u.rect(x, y + 2, w, h, '#56391a32', 5);
-  u.rect(x, y, w, h, on ? '#fff3cc' : C.card, 5, on ? C.red : C.line, on ? 2.3 : 1);
-  u.rect(x + 3, y + 3, w - 6, h - 6, '#00000000', 3, '#ceab6b78', 1.3);
+  u.rect(x, y + 3, w, h, '#734e2727', 14);
+  u.rect(x, y, w, h, on ? '#fff2bd' : C.card, 14, on ? '#de8532' : '#d7c8a2', on ? 2.4 : 1.15);
+  if (on) u.rect(x + 3, y + 3, w - 6, h - 6, '#00000000', 11, '#fffefa', 1.8);
 }
 function strip(u, y, h) {
-  u.rect(0, y, 390, h, C.pine);
-  u.rect(0, y + h - 4, 390, 4, '#d8ad69');
-  seam(u, 0, y + h - 8, 390, '#f1d59499');
+  u.rect(0, y, 390, h, wash(u, y, h, '#113735', '#176457'));
+  // An evergreen canopy frames the title, even on screens with a large safe area.
+  for (let i = 0; i < 15; i++) {
+    const x = i * 29,
+      t = y + h - 3,
+      height = Math.min(h - 3, 15 + ((i * 23) % 34));
+    u.path(
+      [
+        [x - 24, t],
+        [x, t - height],
+        [x + 24, t]
+      ],
+      '#0a3c3b48',
+      1,
+      true
+    );
+    if (i % 3 === 0) u.star(x + 9, t - height * 0.69, 3, '#ffe2945e');
+  }
+  u.rect(0, y + h - 3, 390, 3, '#eda648');
+  u.rect(0, y + h - 3, 390, 1, '#ffe8a3');
 }
-module.exports = { C, seam, stitch, linen, airmail, tape, stamp, check, albumFrame, strip };
+module.exports = { C, wash, seam, stitch, linen, airmail, tape, stamp, check, albumFrame, strip };
 
 },
 "ui/courtyard.js": function(module, exports, require) {
-const { strip } = require("ui/postal.js");
+const { art } = require("ui/item-art.js");
+const { miniature } = require("ui/insignia.js");
 const { sign, medallion } = require("ui/buttons.js");
 const post = require("core/post.js");
 const { brush, palettes, noise } = require("core/book.js");
@@ -11514,7 +11570,10 @@ function yard(u, g) {
     const scale = clamp(gap / 74, 0.9, 1.33);
     c.scale(scale, scale);
     if (dragging) c.globalAlpha = 0.35;
-    plotArt(u, b, p, i, -15, 0, id);
+    if (i === 0 && !p.build && p.plots.every((n) => n < 0)) {
+      u.rect(-34, -15, 68, 30, '#fff5ce', 15, '#a77e36', 1.4);
+      u.text('＋ 建造', 0, 0, 15, C.teal, true, 'center');
+    } else plotArt(u, b, p, i, -15, 0, id);
     c.restore();
     u.hit(
       'plot-' + i,
@@ -11591,21 +11650,233 @@ function yard(u, g) {
     ].entries()) {
       orb(u, id, 49 + 73 * i, foot - 36, 28, icon, name, () => g.go(id), i === 2);
     }
-  strip(u, 0, y + 29);
-  u.text('森林邮局', 32, y + 1, 16, '#fff1cf', true);
-  u.text(
-    '木材 ' + p.wood + '   树果 ' + p.fruit + '   星砂 ' + p.dust,
-    354,
-    y + 1,
-    13,
-    '#ffde8b',
-    true,
-    'right',
-    221
-  );
+  u.rect(12, y - 21, 366, 45, '#103a3ced', 23, '#fff2b7ae');
+  miniature(u, 'mail', 36, y + 1, 29);
+  u.text('森林邮局', 55, y + 1, 16, '#fff1cf', true);
+  for (const [i, id] of ['wood', 'fruit', 'dust'].entries()) {
+    const x = 153 + i * 78;
+    art(u, id, x, y + 1, 32);
+    u.text(p[id], x + 17, y + 1, 14, '#ffe492', true, 'left', 41);
+  }
   u.nav();
 }
 module.exports = { yard, swap };
+
+},
+"ui/item-art.js": function(module, exports, require) {
+// Small illustrations drawn in a 48-unit square, shared by slots and detail pages.
+const { brush } = require("core/book.js");
+const { goods } = require("core/catalog.js");
+const ink = '#433d37',
+  cream = '#fff5ca',
+  yellow = '#ffc44d';
+const tones = {
+  结伴: ['#ffe4a8', '#df9035'],
+  恢复: ['#f9d7c7', '#ed775e'],
+  对战: ['#e8d8fa', '#9472ca'],
+  探索: ['#d4ead3', '#57a783'],
+  成长: ['#fde4ba', '#ec9953'],
+  进化: ['#cbeae7', '#56a99e'],
+  携带: ['#d6e5f7', '#648bc6'],
+  培养: ['#e1ecbb', '#8aad56'],
+  材料: ['#f1e1bb', '#b98258']
+};
+function art(u, id, x, y, size) {
+  const it = goods[id],
+    c = u.c,
+    b = brush(c);
+  const group = it.group;
+  const paint =
+    {
+      balls: '#ffc44d',
+      superball: '#70d5ba',
+      ultraball: '#d19ce7',
+      dawnball: '#ff9b58',
+      dreamball: '#b4d36b',
+      auroraball: '#8ec9ef',
+      leafstone: '#83ba5f',
+      firestone: '#fa7451',
+      waterstone: '#58b4dc',
+      thunderstone: '#edbe33',
+      froststone: '#7adce3',
+      galestone: '#51ccac',
+      duskstone: '#9778c0',
+      wyrmstone: '#db7f9e',
+      superpotion: '#e44965',
+      fullpotion: '#5fcaca',
+      fullrestore: '#77aaed',
+      ether: '#6ca7ed',
+      maxether: '#906ed7',
+      heartfruit: '#e95d68',
+      mindberry: '#a572b7',
+      shellnut: '#c58044',
+      springberry: '#6da8df',
+      repel: '#6ba98c',
+      longrepel: '#869ad9',
+      lure: '#f59d52',
+      fruit: '#ef7542',
+      candy: '#f19a51',
+      dust: '#ffc64b'
+    }[id] || tones[group][1];
+  const { path, line, oval, dot, flower } = b;
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 48, size / 48);
+  oval(0, 17, 16, 3, '#64412326');
+  const leaf = (x, y, a) => {
+    oval(x, y, 8, 4, '#438662', a);
+    oval(x, y - 1, 6, 2.4, '#99ce60', a);
+  };
+  const gem = (x, y, z) => {
+    c.save();
+    c.translate(x, y);
+    c.scale(z, z);
+    path(paint, ink, 1.8, 0, -19, [13, -8], [11, 9], [0, 18], [-12, 10], [-14, -6]);
+    path('#ffffff66', null, 0, 0, -17, [-4, -5], [-12, -6]);
+    path('#fffbd1a8', null, 0, -4, -5, [5, -7], [1, 10]);
+    path('#18356242', null, 0, 5, -7, [12, -8], [10, 8], [1, 16]);
+    u.star(-7, -5, 4, '#fff');
+    c.restore();
+  };
+  if (it.ball) {
+    c.rotate(0.65);
+    path(paint, ink, 2, -5, -20, [6, -20], [5, 20], [-5, 20]);
+    for (const j of [-16, 14, 17]) line('#815330', 1.7, -5, j, [5, j]);
+    for (const j of [-10, -3, 4, 10]) dot(0, j, 1.85, ink);
+    line(cream, 1, -3, -13, [-3, 12]);
+    line('#b63d31', 2, -6, -14, [8, -14], [13, -7], [15, -2]);
+    dot(13, -6, 3, yellow, ink, 1);
+    leaf(-9, 1, 0.73);
+  } else if (id === 'wood') {
+    for (const [a, d] of [
+      [-3, 6],
+      [2, -5]
+    ]) {
+      line(ink, 15, a - 10, d + 4, [a + 10, d - 3]);
+      line('#ab6340', 12, a - 10, d + 4, [a + 10, d - 3]);
+      line('#e9a65c', 3, a - 9, d + 1, [a + 10, d - 6]);
+      dot(a + 10, d - 3, 6, '#ffcb75', ink, 1.4);
+      dot(a + 10, d - 3, 3, '#ce8750');
+    }
+    leaf(-9, -11, -0.6);
+  } else if (
+    id === 'dust' ||
+    id === 'growthgem' ||
+    it.effect === 'evolve' ||
+    ['sunamber', 'damprock', 'frostprism'].includes(id)
+  ) {
+    if (id === 'dust') {
+      gem(-6, 3, 0.74);
+      gem(7, 9, 0.6);
+      u.star(11, -11, 7, '#e08726');
+    } else {
+      gem(0, 0, 1);
+      u.star(13, -12, 5, '#fff');
+    }
+  } else if (id === 'rope' || id === 'swiftlace') {
+    for (let i = 0; i < 3; i++) {
+      const x = i * 4 - 6;
+      dot(x, 0, 13, ink);
+      dot(x, 0, 11, paint);
+      dot(x, 0, 7, cream);
+    }
+    line('#a44936', 4, 7, 8, [16, 16]);
+    line(ink, 1.6, 13, 10, [10, 14]);
+  } else if (id === 'picnic') {
+    path('#fffdf0', ink, 2, -18, 11, [-16, 0, -5, -13], [0, -20, 6, -13], [17, 0, 18, 11], [0, 19, -18, 11]);
+    u.rect(-7, 0, 14, 15, '#345648', 3);
+    dot(9, -1, 3, '#f18a66');
+  } else if (it.effect === 'repel' || it.effect === 'lure') {
+    for (const dx of [-6, 0, 6]) {
+      line('#725537', 3, dx, 6, [dx * 1.5, -12]);
+      line(paint, 2, dx, 0, [dx * 1.5, -11]);
+    }
+    line('#699a9466', 2, -2, -11, [-10, -16, 0, -20]);
+    path(paint, ink, 1.6, -17, 2, [17, 2], [12, 17], [-12, 17]);
+    u.star(0, 10, 5, cream);
+  } else if (it.effect === 'revive' || ['swiftmint', 'clearherb', 'rootbrooch', 'powerroot'].includes(id)) {
+    line('#35724a', 3, 0, 16, [1, -11]);
+    leaf(-6, 8, 0.7);
+    leaf(6, 3, -0.7);
+    leaf(-6, -1, 0.8);
+    if (it.effect === 'revive')
+      flower(2, -9, id === 'maxrevive' ? 7 : 5, id === 'maxrevive' ? '#f092ac' : '#fffceb');
+    if (id === 'powerroot') oval(1, 10, 6, 10, '#c97338', 0.45);
+  } else if (id === 'fruit' || id === 'candy' || it.stat || id === 'springberry') {
+    dot(-4, 3, 13, paint, ink, 1.8);
+    dot(6, 3, 12, paint, ink, 1.8);
+    oval(0, 4, 10, 11, paint);
+    line(ink, 2, 0, -7, [2, -15]);
+    leaf(8, -13, -0.42);
+    oval(-8, -2, 4.2, 2, '#fff3ca', -0.8);
+    if (id !== 'fruit') u.star(6, 5, 6, cream);
+  } else if (id === 'sporepouch') {
+    path(
+      '#9c8ec4',
+      ink,
+      1.8,
+      -7,
+      -7,
+      [-21, 7, -10, 15],
+      [2, 20, 11, 14],
+      [21, 5, 7, -7],
+      [10, -16],
+      [0, -12, -11, -16]
+    );
+    line('#f1c263', 4, -8, -7, [8, -7]);
+    flower(0, 5, 4, cream);
+  } else if (id === 'chargedcell') {
+    u.rect(-11, -15, 22, 32, '#668db1', 5, ink, 2);
+    u.rect(-6, -19, 12, 4, ink, 1);
+    path(yellow, null, 0, 2, -13, [-7, 2], [0, 2], [-2, 12], [8, -3], [1, -3]);
+  } else if (id === 'shellcharm') {
+    path('#788e98', ink, 2, 0, -19, [-15, -11], [-13, 6], [0, 18], [13, 6], [15, -11]);
+    path(cream, ink, 1, 0, -11, [-8, -4], [0, 11], [8, -4]);
+  } else if (id === 'steadyribbon') {
+    path(
+      '#d95d56',
+      ink,
+      2,
+      -3,
+      0,
+      [-10, 17],
+      [-1, 13],
+      [4, 17],
+      [7, 1],
+      [17, 4],
+      [16, -14],
+      [1, -8],
+      [-15, -14],
+      [-17, 5]
+    );
+    dot(0, -4, 5, yellow, ink, 1);
+  } else if (it.held && id !== 'sandvial') {
+    if (['aimlens', 'dreammirror', 'sandgoggles'].includes(id)) {
+      line(ink, 6, 2, 2, [15, 16]);
+      dot(-4, -4, 13, '#6ba0c6', ink, 2);
+      dot(-4, -4, 10, '#aff0ef');
+      oval(-7, -7, 5, 2, '#fff', -0.65);
+    } else {
+      line(ink, 3, 0, -3, [-12, -15], [9, -17], [0, -3]);
+      path(yellow, ink, 1.8, -15, 10, [-12, 4], [-12, -10, 0, -10], [11, -10, 12, 4], [15, 10]);
+      dot(0, 13, 4, '#e48046', ink, 1.6);
+      line(ink, 2, -13, 8, [13, 8]);
+      u.star(0, -1, 6, cream);
+    }
+  } else {
+    path('#fff9db', ink, 2, -6, -13, [-6, -6], [-23, 5, -10, 16], [0, 20, 10, 16], [23, 5, 6, -6], [6, -13]);
+    path(paint, null, 0, -11, 1, [0, 5, 11, 0], [16, 8, 9, 14], [1, 18, -9, 14], [-15, 9, -11, 1]);
+    u.rect(-6, -19, 12, 7, '#bd7444', 2, ink, 1.6);
+    u.rect(-9, -14, 18, 5, cream, 2, ink, 1.5);
+    oval(-7, -1, 4, 2, '#fff', -0.7);
+    if (it.heal) {
+      u.rect(-2, 3, 4, 11, '#fff', 1);
+      u.rect(-5.5, 6.5, 11, 4, '#fff', 1);
+    } else u.star(0, 8, 6, cream);
+  }
+  c.restore();
+}
+module.exports = { art, tones };
 
 },
 "ui/controls.js": function(module, exports, require) {
@@ -12702,7 +12973,7 @@ function tiles(u, items, cols = 3, height = 110) {
         albumFrame(u, x, y, w, height, a.active);
         if (a.illustrate) a.illustrate(x + 4, y + 4, w - 8, height - 47);
         else {
-          u.rect(x + 4, y + 4, w - 8, height - 47, a.bg || '#e2e6c9', 3);
+          u.rect(x + 4, y + 4, w - 8, height - 47, a.bg || ['#d2efde','#ffe5b3','#d9e9fa'][i%3], 11);
           if (a.item) art(u, a.item, cx, y + (height - 39) * 0.5, Math.min(w * 0.85, height - 52));
           else
             place(
@@ -12775,227 +13046,12 @@ function reward(u, coins, items) {
 module.exports = { begin, end, vista, place, tiles, party, balloon, envelope, ribbon, reward, cream, ink };
 
 },
-"ui/item-art.js": function(module, exports, require) {
-// Small illustrations drawn in a 48-unit square, shared by slots and detail pages.
-const { brush } = require("core/book.js");
-const { goods } = require("core/catalog.js");
-const ink = '#433d37',
-  cream = '#fff5ca',
-  yellow = '#ffc44d';
-const tones = {
-  结伴: ['#ffe4a8', '#df9035'],
-  恢复: ['#f9d7c7', '#ed775e'],
-  对战: ['#e8d8fa', '#9472ca'],
-  探索: ['#d4ead3', '#57a783'],
-  成长: ['#fde4ba', '#ec9953'],
-  进化: ['#cbeae7', '#56a99e'],
-  携带: ['#d6e5f7', '#648bc6'],
-  培养: ['#e1ecbb', '#8aad56'],
-  材料: ['#f1e1bb', '#b98258']
-};
-function art(u, id, x, y, size) {
-  const it = goods[id],
-    c = u.c,
-    b = brush(c);
-  const group = it.group;
-  const paint =
-    {
-      balls: '#ffc44d',
-      superball: '#70d5ba',
-      ultraball: '#d19ce7',
-      dawnball: '#ff9b58',
-      dreamball: '#b4d36b',
-      auroraball: '#8ec9ef',
-      leafstone: '#83ba5f',
-      firestone: '#fa7451',
-      waterstone: '#58b4dc',
-      thunderstone: '#edbe33',
-      froststone: '#7adce3',
-      galestone: '#51ccac',
-      duskstone: '#9778c0',
-      wyrmstone: '#db7f9e',
-      superpotion: '#e44965',
-      fullpotion: '#5fcaca',
-      fullrestore: '#77aaed',
-      ether: '#6ca7ed',
-      maxether: '#906ed7',
-      heartfruit: '#e95d68',
-      mindberry: '#a572b7',
-      shellnut: '#c58044',
-      springberry: '#6da8df',
-      repel: '#6ba98c',
-      longrepel: '#869ad9',
-      lure: '#f59d52',
-      fruit: '#ef7542',
-      candy: '#f19a51',
-      dust: '#ffc64b'
-    }[id] || tones[group][1];
-  const { path, line, oval, dot, flower } = b;
-  c.save();
-  c.translate(x, y);
-  c.scale(size / 48, size / 48);
-  oval(0, 17, 16, 3, '#64412326');
-  const leaf = (x, y, a) => {
-    oval(x, y, 8, 4, '#438662', a);
-    oval(x, y - 1, 6, 2.4, '#99ce60', a);
-  };
-  const gem = (x, y, z) => {
-    c.save();
-    c.translate(x, y);
-    c.scale(z, z);
-    path(paint, ink, 1.8, 0, -19, [13, -8], [11, 9], [0, 18], [-12, 10], [-14, -6]);
-    path('#ffffff66', null, 0, 0, -17, [-4, -5], [-12, -6]);
-    path('#fffbd1a8', null, 0, -4, -5, [5, -7], [1, 10]);
-    path('#18356242', null, 0, 5, -7, [12, -8], [10, 8], [1, 16]);
-    u.star(-7, -5, 4, '#fff');
-    c.restore();
-  };
-  if (it.ball) {
-    c.rotate(0.65);
-    path(paint, ink, 2, -5, -20, [6, -20], [5, 20], [-5, 20]);
-    for (const j of [-16, 14, 17]) line('#815330', 1.7, -5, j, [5, j]);
-    for (const j of [-10, -3, 4, 10]) dot(0, j, 1.85, ink);
-    line(cream, 1, -3, -13, [-3, 12]);
-    line('#b63d31', 2, -6, -14, [8, -14], [13, -7], [15, -2]);
-    dot(13, -6, 3, yellow, ink, 1);
-    leaf(-9, 1, 0.73);
-  } else if (id === 'wood') {
-    for (const [a, d] of [
-      [-3, 6],
-      [2, -5]
-    ]) {
-      line(ink, 15, a - 10, d + 4, [a + 10, d - 3]);
-      line('#ab6340', 12, a - 10, d + 4, [a + 10, d - 3]);
-      line('#e9a65c', 3, a - 9, d + 1, [a + 10, d - 6]);
-      dot(a + 10, d - 3, 6, '#ffcb75', ink, 1.4);
-      dot(a + 10, d - 3, 3, '#ce8750');
-    }
-    leaf(-9, -11, -0.6);
-  } else if (
-    id === 'dust' ||
-    id === 'growthgem' ||
-    it.effect === 'evolve' ||
-    ['sunamber', 'damprock', 'frostprism'].includes(id)
-  ) {
-    if (id === 'dust') {
-      gem(-6, 3, 0.74);
-      gem(7, 9, 0.6);
-      u.star(11, -11, 7, '#e08726');
-    } else {
-      gem(0, 0, 1);
-      u.star(13, -12, 5, '#fff');
-    }
-  } else if (id === 'rope' || id === 'swiftlace') {
-    for (let i = 0; i < 3; i++) {
-      const x = i * 4 - 6;
-      dot(x, 0, 13, ink);
-      dot(x, 0, 11, paint);
-      dot(x, 0, 7, cream);
-    }
-    line('#a44936', 4, 7, 8, [16, 16]);
-    line(ink, 1.6, 13, 10, [10, 14]);
-  } else if (id === 'picnic') {
-    path('#fffdf0', ink, 2, -18, 11, [-16, 0, -5, -13], [0, -20, 6, -13], [17, 0, 18, 11], [0, 19, -18, 11]);
-    u.rect(-7, 0, 14, 15, '#345648', 3);
-    dot(9, -1, 3, '#f18a66');
-  } else if (it.effect === 'repel' || it.effect === 'lure') {
-    for (const dx of [-6, 0, 6]) {
-      line('#725537', 3, dx, 6, [dx * 1.5, -12]);
-      line(paint, 2, dx, 0, [dx * 1.5, -11]);
-    }
-    line('#699a9466', 2, -2, -11, [-10, -16, 0, -20]);
-    path(paint, ink, 1.6, -17, 2, [17, 2], [12, 17], [-12, 17]);
-    u.star(0, 10, 5, cream);
-  } else if (it.effect === 'revive' || ['swiftmint', 'clearherb', 'rootbrooch', 'powerroot'].includes(id)) {
-    line('#35724a', 3, 0, 16, [1, -11]);
-    leaf(-6, 8, 0.7);
-    leaf(6, 3, -0.7);
-    leaf(-6, -1, 0.8);
-    if (it.effect === 'revive')
-      flower(2, -9, id === 'maxrevive' ? 7 : 5, id === 'maxrevive' ? '#f092ac' : '#fffceb');
-    if (id === 'powerroot') oval(1, 10, 6, 10, '#c97338', 0.45);
-  } else if (id === 'fruit' || id === 'candy' || it.stat || id === 'springberry') {
-    dot(-4, 3, 13, paint, ink, 1.8);
-    dot(6, 3, 12, paint, ink, 1.8);
-    oval(0, 4, 10, 11, paint);
-    line(ink, 2, 0, -7, [2, -15]);
-    leaf(8, -13, -0.42);
-    oval(-8, -2, 4.2, 2, '#fff3ca', -0.8);
-    if (id !== 'fruit') u.star(6, 5, 6, cream);
-  } else if (id === 'sporepouch') {
-    path(
-      '#9c8ec4',
-      ink,
-      1.8,
-      -7,
-      -7,
-      [-21, 7, -10, 15],
-      [2, 20, 11, 14],
-      [21, 5, 7, -7],
-      [10, -16],
-      [0, -12, -11, -16]
-    );
-    line('#f1c263', 4, -8, -7, [8, -7]);
-    flower(0, 5, 4, cream);
-  } else if (id === 'chargedcell') {
-    u.rect(-11, -15, 22, 32, '#668db1', 5, ink, 2);
-    u.rect(-6, -19, 12, 4, ink, 1);
-    path(yellow, null, 0, 2, -13, [-7, 2], [0, 2], [-2, 12], [8, -3], [1, -3]);
-  } else if (id === 'shellcharm') {
-    path('#788e98', ink, 2, 0, -19, [-15, -11], [-13, 6], [0, 18], [13, 6], [15, -11]);
-    path(cream, ink, 1, 0, -11, [-8, -4], [0, 11], [8, -4]);
-  } else if (id === 'steadyribbon') {
-    path(
-      '#d95d56',
-      ink,
-      2,
-      -3,
-      0,
-      [-10, 17],
-      [-1, 13],
-      [4, 17],
-      [7, 1],
-      [17, 4],
-      [16, -14],
-      [1, -8],
-      [-15, -14],
-      [-17, 5]
-    );
-    dot(0, -4, 5, yellow, ink, 1);
-  } else if (it.held && id !== 'sandvial') {
-    if (['aimlens', 'dreammirror', 'sandgoggles'].includes(id)) {
-      line(ink, 6, 2, 2, [15, 16]);
-      dot(-4, -4, 13, '#6ba0c6', ink, 2);
-      dot(-4, -4, 10, '#aff0ef');
-      oval(-7, -7, 5, 2, '#fff', -0.65);
-    } else {
-      line(ink, 3, 0, -3, [-12, -15], [9, -17], [0, -3]);
-      path(yellow, ink, 1.8, -15, 10, [-12, 4], [-12, -10, 0, -10], [11, -10, 12, 4], [15, 10]);
-      dot(0, 13, 4, '#e48046', ink, 1.6);
-      line(ink, 2, -13, 8, [13, 8]);
-      u.star(0, -1, 6, cream);
-    }
-  } else {
-    path('#fff9db', ink, 2, -6, -13, [-6, -6], [-23, 5, -10, 16], [0, 20, 10, 16], [23, 5, 6, -6], [6, -13]);
-    path(paint, null, 0, -11, 1, [0, 5, 11, 0], [16, 8, 9, 14], [1, 18, -9, 14], [-15, 9, -11, 1]);
-    u.rect(-6, -19, 12, 7, '#bd7444', 2, ink, 1.6);
-    u.rect(-9, -14, 18, 5, cream, 2, ink, 1.5);
-    oval(-7, -1, 4, 2, '#fff', -0.7);
-    if (it.heal) {
-      u.rect(-2, 3, 4, 11, '#fff', 1);
-      u.rect(-5.5, 6.5, 11, 4, '#fff', 1);
-    } else u.star(0, 8, 6, cream);
-  }
-  c.restore();
-}
-module.exports = { art, tones };
-
-},
 "ui/commands.js": function(module, exports, require) {
+const { crest } = require("ui/elements.js");
 const { C } = require("ui/kit.js");
 const { brush } = require("core/book.js");
 const { art } = require("ui/item-art.js");
-const { face, medallion } = require("ui/buttons.js");
+const { face } = require("ui/buttons.js");
 const { cream, ink } = require("ui/vignettes.js");
 
 function emblem(u, id, x, y, k = 1) {
@@ -13053,11 +13109,21 @@ function commands(u, list, height = 99) {
     const c = u.c;
     c.save();
     if (!fn) c.globalAlpha = 0.6;
-    const r = Math.min(29, w * 0.36);
-    const d = medallion(u, x, y + r + 4, r, fn ? color : 'off', u.g.pressed === id);
-    emblem(u, key, x, d, r / 32);
-    u.text(label, x, y + 2 * r + 20, 14, ink, true, 'center', w - 5);
-    if (hint) u.text(hint, x, y + 2 * r + 37, 11.5, C.dim, false, 'center', w - 4);
+    const down = u.g.pressed === id,
+      top = y + (down ? 2 : 0);
+    const [a, b] = {
+      coral: ['#ffe1b2', '#bb5328'],
+      violet: ['#e2dcff', '#7563b1'],
+      yellow: ['#ffec98', '#ac742d'],
+      sky: ['#cdeffd', '#2e8595']
+    }[color] || ['#dcf4d9', '#358274'];
+    u.rect(x - w / 2 + 4, top + 3, w - 8, height - 3, b, 16);
+    u.rect(x - w / 2 + 4, top, w - 8, height - 3, a, 16, b, 1.3);
+    const r = Math.min(23, w * 0.27, height * 0.24);
+    u.dot(x, top + r + 6, r, '#ffffff96');
+    emblem(u, key, x, top + r + 6, r / 24);
+    u.text(label, x, top + height - 33, 14, ink, true, 'center', w - 12);
+    if (hint) u.text(hint, x, top + height - 15, 11.5, C.dim, false, 'center', w - 12);
     c.restore();
     u.hit(id, x - w / 2 + 2, y, w - 4, height, fn, 'orb');
   });
@@ -13078,32 +13144,129 @@ function moveKey(u, index, count, move, type, power, remaining, factor, fn) {
     { x, w } = u.gridCell(index, count, 2, 9),
     y = u.y;
   const mid = face(u, x, y, w, 61, !fn ? 'off' : factor > 1 ? 'mint' : 'soft', u.g.pressed === id);
-  const cx = x + w / 2,
-    cy = mid - 9;
-  u.font(15, true);
-  const spread = Math.min(w - 18, 38 + u.c.measureText(move.name).width + (factor !== 1 ? 46 : 0));
-  const tx = cx - spread / 2 + 16;
-  u.rect(tx - 16, cy - 10, 32, 21, type.color, 9);
-  u.rect(tx - 15, cy - 9, 30, 19, '#20130b3d', 8);
-  u.text(type.name, tx, cy + 0.5, 12, '#fffdf3', true, 'center', 29);
-  const right = cx + spread / 2;
-  u.text(
-    move.name,
-    tx + 22,
-    cy,
-    15,
-    fn ? C.ink : '#766d61',
-    true,
-    'left',
-    right - tx - 22 - (factor === 1 ? 0 : 42)
-  );
-  if (factor !== 1) u.text('×' + factor, right, cy, 12.5, factor > 1 ? '#155f46' : '#97412d', true, 'right', 41);
+  const edge = x + w - 10;
+  crest(u, move.type, x + 23, mid - 5, 16);
+  u.text(type.name, x + 23, mid + 17, 11, C.dim, true, 'center', 33);
+  u.text(move.name, x + 46, mid - 12, 15, C.ink, true, 'left', w - (factor === 1 ? 53 : 95));
+  if (factor !== 1) {
+    u.rect(edge - 40, mid - 22, 42, 19, factor > 1 ? '#13755d' : '#a54937', 8);
+    u.text('×' + factor, edge - 19, mid - 12, 12, '#fffbe7', true, 'center', 39);
+  }
+  u.text(power, x + 46, mid + 6, 11.5, C.dim, true, 'left', w - 53);
   const pp = remaining === Infinity ? '∞' : remaining + '/' + move.pp;
-  u.text(power + '   剩余 ' + pp, cx, mid + 12, 11.8, fn ? '#554b3e' : '#756d5d', false, 'center', w - 14);
+  u.bar(
+    x + 46,
+    mid + 16,
+    w - 105,
+    5,
+    remaining === Infinity ? 1 : remaining,
+    remaining === Infinity ? 1 : move.pp,
+    type.color
+  );
+  u.text(pp, edge, mid + 18, 10.8, C.dim, true, 'right', 45);
   u.hit(id, x, y, w, 61, fn, 'key');
   if (index % 2 === 1 || index === count - 1) u.y += 71;
 }
 module.exports = { commands, bars, emblem, moveKey };
+
+},
+"ui/elements.js": function(module, exports, require) {
+// Element crests share a silhouette between the guide, partners and battle.
+const { TYPES } = require("core/engine.js");
+const { brush } = require("core/book.js");
+function crest(u, type, x, y, r) {
+  const { dot, path, line, at, oval } = brush(u.c);
+  const fill = TYPES[type].color,
+    white = '#fffef0';
+  at(x, y, r / 16, () => {
+    dot(0, 0, 16, fill, '#14373566', 1);
+    dot(0, 1, 14, '#17284333');
+    line('#fffbe399', 1.1, -11, -7, [-4, -16, 7, -11]);
+    const shape = (...points) => path(white, null, 0, ...points);
+    const pen = (...points) => line(white, 2.4, ...points);
+    switch (type) {
+      case 'leaf':
+        shape(-6, 7, [-13, -7, 9, -9], [9, 10, -4, 8], [4, -4]);
+        pen(-8, 10, [-3, 3]);
+        break;
+      case 'fire':
+        shape(0, 11, [-13, 9, -6, -4], [-4, 0], [-1, -3, -2, -11], [13, 4, 6, 9], [0, 11]);
+        path(fill, null, 0, 0, 10, [-5, 9, 0, 1], [6, 9, 0, 10]);
+        break;
+      case 'water':
+        shape(0, -11, [-16, 8, 0, 10], [16, 8, 0, -11]);
+        line(fill, 2, -5, 2, [-5, 6, -1, 7]);
+        break;
+      case 'electric':
+        shape(2, -11, [-9, 2], [-2, 2], [-4, 12], [9, -3], [2, -3], [5, -11]);
+        break;
+      case 'stone':
+        shape(-10, 2, [-6, -7], [3, -10], [10, -2], [7, 8], [-5, 9]);
+        line(fill, 2, -5, 8, [-3, -1], [4, -9]);
+        break;
+      case 'ground':
+        shape(-12, 6, [-4, -8], [1, 0], [5, -5], [12, 6]);
+        pen(-7, 9, [7, 9]);
+        break;
+      case 'ice':
+        for (let j = 0; j < 6; j++) {
+          pen(0, 0, [0, -10]);
+          pen(-3, -8, [0, -5], [3, -8]);
+          u.c.rotate(Math.PI / 3);
+        }
+        break;
+      case 'wind':
+        pen(-10, -3, [5, -3], [11, -6, 6, -9], [3, -8]);
+        pen(-9, 2, [8, 2]);
+        pen(-6, 6, [0, 6], [6, 7, 3, 10]);
+        break;
+      case 'poison':
+        oval(0, -1, 9, 8, white);
+        shape(-5, 3, [5, 3], [5, 9], [-5, 9]);
+        for (const d of [-1, 1]) dot(d * 4, -1, 2.4, fill);
+        break;
+      case 'psychic':
+        shape(-12, 0, [0, -15, 12, 0], [0, 15, -12, 0]);
+        dot(0, 0, 5, fill);
+        dot(0, 0, 2, white);
+        break;
+      case 'dark':
+        shape(2, -10, [-13, -6, -7, 5], [-2, 14, 10, 5], [-6, 6, 2, -10]);
+        break;
+      case 'dragon':
+        shape(-8, -11, [-1, -6], [8, -9], [6, -4], [11, 3], [5, 6], [2, 1], [-3, 4], [5, 10], [-9, 7], [-7, -1]);
+        dot(3, -3, 1.6, fill);
+        break;
+      case 'bug':
+        oval(0, 2, 7, 8, white);
+        pen(-6, -8, [0, -4], [6, -8]);
+        line(fill, 1.6, 0, 0, [0, 10]);
+        line(fill, 1.6, -7, 0, [7, 0]);
+        break;
+      case 'steel':
+        shape(-11, 0, [-5, -9], [5, -9], [11, 0], [5, 9], [-5, 9]);
+        dot(0, 0, 5, fill);
+        break;
+      case 'fairy':
+        u.star(0, 1, 10, white);
+        u.star(7, -7, 4, white);
+        u.star(-7, -5, 3, white);
+        break;
+      case 'ghost':
+        shape(-8, 9, [-8, -4], [-8, -11, 0, -10], [8, -10, 8, -3], [8, 9], [4, 5], [0, 9], [-4, 5]);
+        for (const d of [-1, 1]) oval(3 * d, -1, 1.6, 2.6, fill);
+        break;
+      case 'fighting':
+        for (let i = 0; i < 4; i++) u.rect(-8 + i * 4.4, -8 + (i % 2), 3.6, 9, white, 2);
+        shape(-9, 0, [9, 1], [6, 9], [-5, 9]);
+        break;
+      default:
+        dot(0, 0, 8, white);
+        dot(0, 0, 4, fill);
+    }
+  });
+}
+module.exports = { crest };
 
 },
 "core/cards.js": function(module, exports, require) {
@@ -19511,10 +19674,11 @@ module.exports = {eastBattle};
 
 },
 "ui/pack.js": function(module, exports, require) {
-const { albumFrame, airmail, linen, check } = require("ui/postal.js");
+const { albumFrame, airmail, linen, check, wash, stitch } = require("ui/postal.js");
 const { medallion } = require("ui/buttons.js");
-const { tiles } = require("ui/vignettes.js");
-const { party } = require("ui/vignettes.js");
+const { miniature } = require("ui/insignia.js");
+const { brush } = require("core/book.js");
+const { tiles, begin, end, party } = require("ui/vignettes.js");
 const { info } = require("ui/item-tip.js");
 const { search } = require("ui/catalog-search.js");
 const A = require("core/catalog.js");
@@ -19542,22 +19706,23 @@ function use(g, id) {
   if (['repel', 'lure', 'rope', 'partyHeal'].includes(it.effect)) g.use(id);
   else g.go('target', { id });
 }
-function slot(u, g, p, id, x, y, w, h = 87, material = false) {
+function slot(u, g, p, id, x, y, w, h = 87) {
   const s = g.state,
     it = A.goods[id],
     on = g.page.name === 'item' && g.page.id === id;
-  const label = material
-    ? '×' + s.post[id]
-    : p.mode === 'store'
+  const label =
+    p.mode === 'store'
       ? it.price + ' 金'
       : p.mode === 'gear'
         ? '装备 ' + A.carriers(s, id).length
         : '×' + A.count(s, id);
-  const key = (material ? 'material-' : 'item-') + id;
+  const key = 'item-' + id;
   albumFrame(u, x, y, w, h, on);
   const dy = g.pressed === key ? 2 : 0;
+  const shade = (tones[it.group] || tones['材料'])[0];
+  u.dot(x + (w > 104 ? w * 0.26 : w / 2), y + (w > 104 ? h / 2 : 32), w > 104 ? 32 : 26, shade);
   if (w > 104) {
-    const size = material ? 40 : Math.min(66, w * 0.43);
+    const size = Math.min(66, w * 0.43);
     art(u, id, x + w * 0.26, y + h / 2 + dy, size);
     u.text(it.name, x + w * 0.7, y + h / 2 - 10 + dy, 14, C.ink, true, 'center', w * 0.54);
     u.text(label, x + w * 0.7, y + h / 2 + 11 + dy, 13, C.dim, true, 'center', w * 0.52);
@@ -19592,6 +19757,38 @@ function quick(u, g, id, x) {
     'buy-' + id
   );
 }
+// Three material pockets on the courier's satchel double as item buttons.
+function pockets(u, g, s) {
+  const y = u.y,
+    b = brush(u.c);
+  begin(u, 16, y, 358, 122, 19);
+  u.rect(0, 0, 358, 122, wash(u, 0, 122, '#478573', '#194d44'));
+  for (let i = 0; i < 12; i++) b.oval(i * 34, 81, 14, 67, '#f9fbba1c', 0.46);
+  for (const x of [44, 286]) {
+    u.rect(x, 0, 27, 122, '#623b27', 6);
+    u.rect(x + 2, 0, 23, 122, '#be693c', 5);
+    stitch(u, x + 3, -10, 21, 139, '#ffda918c', 2);
+  }
+  u.rect(0, 24, 358, 98, '#783c24', 16);
+  u.rect(0, 29, 358, 98, wash(u, 29, 96, '#ae5329', '#ed944c'), 16);
+  u.rect(111, 8, 136, 31, '#6e3723', 14, '#f8be77');
+  miniature(u, 'bag', 134, 23, 26);
+  u.text('随行材料', 192, 23, 15, '#ffedb1', true, 'center');
+  ['wood', 'fruit', 'dust'].forEach((id, i) => {
+    const x = 10 + i * 114;
+    u.rect(x, 49, 109, 69, '#723f27', 12);
+    u.rect(x, 45, 109, 69, '#fff0c6', 12, '#824226', 1.6);
+    stitch(u, x, 45, 109, 69, '#cb8e56');
+    u.dot(x + 26, 80, 19, '#ffe0a0');
+    art(u, id, x + 27, 80, 44);
+    u.text(A.goods[id].name, x + 72, 69, 13, C.brown, true, 'center');
+    u.text('×' + s.post[id], x + 72, 91, 17, C.ink, true, 'center', 52);
+    if (s.catalog.pins.includes(id)) u.star(x + 9, 54, 7, C.red);
+    u.hit('material-' + id, x + 16, y + 45, 109, 69, () => g.go('item', { id }));
+  });
+  end(u);
+  u.y += 134;
+}
 function inventory(g, p, s) {
   if (!p.mode) {
     p.mode = 'owned';
@@ -19607,7 +19804,7 @@ function inventory(g, p, s) {
         gear = p.mode === 'gear';
       const basic = p.mode === 'owned' && !p.group && !p.query;
       const ids = basic ? results.filter((id) => !A.materials[id]) : results;
-      const short = u.max - u.min < 545;
+      if (basic) pockets(u, g, s);
       u.tabs(
         [
           ['owned', '持有'],
@@ -19646,13 +19843,6 @@ function inventory(g, p, s) {
         3,
         36
       );
-      if (basic) {
-        for (const [i, id] of ['wood', 'fruit', 'dust'].entries()) {
-          const { x, w } = u.gridCell(i, 3, 3);
-          slot(u, g, p, id, x, u.y, w, 68, true);
-        }
-        u.y += 78;
-      }
       for (let j = 0; j < ids.length; j += 4) {
         if (u.y + 90 >= u.min && u.y < u.max) {
           ids.slice(j, j + 4).forEach((id, i) => {
@@ -19662,7 +19852,7 @@ function inventory(g, p, s) {
         }
         u.y += 96;
       }
-      if (!ids.length)
+      if (!ids.length && !basic)
         u.para(
           p.query
             ? '没有匹配的物品，试试清除搜索或切换到补给铺。'
@@ -19683,11 +19873,33 @@ function inventory(g, p, s) {
         return;
       }
       if (basic) {
-        if (!short) u.title('快捷补给', '点道具可批量购买');
-        quick(u, g, 'balls', 16);
-        quick(u, g, 'potions', 200);
-        u.y += 91;
-        offer(u, g, 'supplies');
+        const toggle = () => {
+          p.supplies = !p.supplies;
+          g.invalidate();
+        };
+        const ty = u.y;
+        u.rect(16, ty, 358, 62, wash(u, ty, 62, '#247b6b', '#165751'), 15);
+        miniature(u, 'trail', 49, ty + 30, 48);
+        u.text('旅途补给站', 86, ty + 21, 16, C.card, true);
+        u.text('补充道具 · 远行礼包', 86, ty + 43, 12, '#ffdf91', true);
+        art(u, 'balls', 267, ty + 31, 42);
+        art(u, 'potions', 302, ty + 31, 43);
+        u.dot(347, ty + 31, 14, '#ffe29c');
+        u.text(p.supplies ? '−' : '+', 347, ty + 30, 23, C.ink, true, 'center');
+        u.hit('quick-supplies', 16, ty, 358, 62, toggle);
+        u.y += 72;
+        if (p.supplies) {
+          quick(u, g, 'balls', 16);
+          quick(u, g, 'potions', 200);
+          u.y += 91;
+          u.row(
+            '远行补给包',
+            '苇叶笛 ×5、药剂 ×3，节省 35 金币。',
+            s.coins >= 110 ? () => purchase(g, 'bundle') : null,
+            { id: 'buy-bundle', tag: '110 金', icon: 'bag' }
+          );
+          offer(u, g, 'supplies');
+        }
         const c = g.leader,
           ok = canUseItem(s, 'potions', c, null);
         u.title(
@@ -19698,18 +19910,24 @@ function inventory(g, p, s) {
               ? '诱灵香剩 ' + s.effects.lure + ' 步'
               : '无香气效果'
         );
-        u.row(species(c.id).name, '生命 ' + c.hp + ' / ' + maxHP(c), ok ? () => g.use('potions', c) : null, {
-          id: 'heal-leader',
-          pic: c,
-          tag: ok ? '用药 ×1' : c.hp === maxHP(c) ? '已满' : '不可用'
-        });
-        u.row(
-          '远行补给包',
-          '苇叶笛 ×5、药剂 ×3，节省 35 金币。',
-          s.coins >= 110 ? () => purchase(g, 'bundle') : null,
-          { id: 'buy-bundle', tag: '110 金', icon: 'bag' }
+        const by = u.y;
+        u.rect(16, by, 358, 67, C.card, 14, C.line);
+        u.portrait(c, 23, by + 3, 59);
+        u.text(c.nickname || species(c.id).name, 90, by + 23, 15, C.ink, true, 'left', 93);
+        u.text(c.hp + ' / ' + maxHP(c), 252, by + 23, 12, C.dim, true, 'right', 72);
+        u.hp(c, 90, by + 39, 162);
+        u.button(
+          262,
+          by + 11,
+          102,
+          43,
+          ok ? '用药 ×1' : c.hp === maxHP(c) ? '已满' : '不可用',
+          ok ? () => g.use('potions', c) : null,
+          'green',
+          '',
+          'heal-leader'
         );
-        u.title('旅行服务');
+        u.y += 78;
         u.actions(
           [
             ['前往星辉商店', () => g.route('shop', CITY_REGION), 'mint'],
@@ -21662,7 +21880,6 @@ const { C, clamp } = require("ui/kit.js");
 const { garden, plotArt } = require("ui/garden.js");
 const { journey } = require("ui/journey.js");
 
-const stock = (p) => '木材 ' + p.wood + '     树果 ' + p.fruit + '     星砂 ' + p.dust;
 const clock = (ms) => Math.floor(Math.ceil(ms / 1000) / 60) + ' 分 ' + (Math.ceil(ms / 1000) % 60) + ' 秒';
 const option = (title, fn, id, theme = 'soft', hint = '') => [title, fn, theme, hint, id];
 function commit(g, ok, message, back = false) {
@@ -21689,7 +21906,13 @@ function building(g, page, s) {
       post.refresh(s);
       const kind = p.plots[i],
         b = post.buildings[kind];
-      u.para(stock(p), C.ink, 15);
+      for (const [i, id] of ['wood', 'fruit', 'dust'].entries()) {
+        const x = 16 + 122 * i;
+        u.rect(x, u.y, 114, 38, C.card, 14, C.line);
+        art(u, id, x + 19, u.y + 19, 31);
+        u.text(['木材', '树果', '星砂'][i] + ' ' + p[id], x + 38, u.y + 19, 13, C.ink, true, 'left', 70);
+      }
+      u.y += 47;
       if (p.build?.plot === i) {
         u.title(post.buildings[p.build.kind][0] + '施工中');
         u.para('还需 ' + clock(p.build.until - Date.now()) + '，关闭游戏后仍继续建设。');
@@ -23149,7 +23372,7 @@ module.exports = { journey };
 
 },
 "ui/starter.js": function(module, exports, require) {
-const { stamp } = require("ui/postal.js");
+const { crest } = require("ui/elements.js");
 const { openSlots } = require("ui/slots.js");
 const { STARTERS, species } = require("core/engine.js");
 const { landscape, platform } = require("ui/landscape.js");
@@ -23192,7 +23415,7 @@ function starter(u, g) {
   c.restore();
   const ty = y + title * 0.82 + 6;
   u.rect(109, ty - 12, 172, 24, '#103946d9', 12);
-  u.text('3.11.0   ·   日晷与星羽', 195, ty, 13, '#ffe7ad', true, 'center');
+  u.text('3.12.0   ·   森野绘卷', 195, ty, 13, '#ffe7ad', true, 'center');
   const b = brush(c),
     ground = scene * 0.83,
     by = end - 75,
@@ -23242,8 +23465,19 @@ function starter(u, g) {
       }
     }
     u.portrait(key, x - size * 0.5, base - size * 0.92 + step - jump, size, i === 2);
-    stamp(u, x - 48, base + 10, 96, 28, selected ? '#b24531' : '#fff5d8', selected ? '#f8daa5' : '#a17d54');
-    u.text(species(key).name, x, base + 24, 14, selected ? '#fff5d8' : '#274936', true, 'center');
+    u.rect(x - 53, base + 12, 106, 32, '#1d423b55', 16);
+    u.rect(
+      x - 53,
+      base + 9,
+      106,
+      32,
+      selected ? '#164d46' : '#fff7df',
+      16,
+      selected ? '#ffcf5a' : '#977242',
+      selected ? 2.5 : 1
+    );
+    crest(u, species(key).type, x - 35, base + 25, 12);
+    u.text(species(key).name, x + 11, base + 25, 15, selected ? '#ffeb9d' : '#274936', true, 'center', 71);
     u.hit('starter-' + key, x - 62, base - 122, 124, 165, () => {
       g.page.id = key;
       g.page.switched = Date.now();
@@ -23252,7 +23486,7 @@ function starter(u, g) {
     });
   });
   const caption = (ground + 52 + by) / 2;
-  u.rect(65, caption - 14, 260, 28, '#20493bea', 5);
+  u.rect(65, caption - 14, 260, 28, '#20493bea', 14);
   u.text('轻点搭档   ·   ' + roles[id], 195, caption, 14, '#fff4cc', true, 'center');
   if (g.record.blocked) {
     u.button(17, by, 356, bh, '打开存档管理', () => openSlots(g), 'yellow', '', 'open-slots');
@@ -23779,7 +24013,7 @@ module.exports = { explore };
 },
 "ui/field-view.js": function(module, exports, require) {
 const { glimmer } = require("ui/secret.js");
-const { stamp: postage, tape, stitch } = require("ui/postal.js");
+const { art } = require("ui/item-art.js");
 const { fieldPortal, arrival } = require("ui/portal.js");
 const { fieldEggs } = require("ui/nursery.js");
 const { dock } = require("ui/buttons.js");
@@ -23787,7 +24021,7 @@ const { miniature } = require("ui/insignia.js");
 const { greet, companion } = require("ui/affection.js");
 const { brush } = require("core/book.js");
 const { clamp, C } = require("ui/kit.js");
-const { stick, orb } = require("ui/controls.js");
+const { stick, orb, ring } = require("ui/controls.js");
 const { choices, marker } = require("ui/wild-view.js");
 const { sightings, locate, approach, invitation } = require("core/forage.js");
 const {
@@ -23801,7 +24035,7 @@ const {
 const { species, maxHP } = require("core/engine.js");
 const { STORY, storyProgress, storyPlace } = require("core/story.js");
 const { storyGuide } = require("core/story-guide.js");
-const { REGIONS, regionUnlocked, lockHint } = require("core/world.js");
+const { regionUnlocked, lockHint } = require("core/world.js");
 const { climate } = require("core/post.js");
 let buffer, paintWorld, key;
 // Wide windows span several atlas panels. Overlap two tiles at each edge for trees and buildings.
@@ -24047,65 +24281,65 @@ function hud(u, g) {
   shade.addColorStop(0, '#102f40af');
   shade.addColorStop(1, '#12364400');
   u.rect(-u.side, 0, 390 + 2 * u.side, u.top + 140, shade);
-  u.rect(20, y - 21, 163, 48, '#543a2655', 6);
-  u.rect(20, y - 24, 163, 48, C.card, 6, '#805e3d', 1.3);
-  stitch(u, 20, y - 24, 163, 48);
-  const ctx = u.c;
-  ctx.save();
-  ctx.translate(38, y);
-  ctx.rotate(-0.105);
-  postage(u, -26, -26, 52, 52, '#ead8aa');
-  u.portrait(c, -23, -23, 46);
-  ctx.restore();
-  u.text(species(c.id).name, 70, y - 7, 14, C.ink, true, 'left', 60);
-  u.text('Lv. ' + c.level, 171, y - 7, 11.5, C.dim, true, 'right', 41);
-  u.hp(c, 70, y + 7, 101);
+  const glass = '#103a3ced';
+  u.rect(13, y - 24, 170, 49, glass, 25, '#fff2b7be', 1.4);
+  u.dot(39, y, 23, '#fff5d8');
+  u.portrait(c, 18, y - 21, 42);
+  ring(u, 39, y, 24, c.hp > maxHP(c) * 0.25 ? '#a9ef79' : '#fe8260', 3, c.hp / maxHP(c));
+  u.text(species(c.id).name, 71, y - 7, 14, C.card, true, 'left', 59);
+  u.text('Lv.' + c.level, 171, y - 7, 12, '#ffe189', true, 'right', 40);
+  u.hp(c, 71, y + 6, 97);
   u.hit('领队', 11, y - 25, 173, 52, () => g.root('team'));
-  u.rect(192, y - 17, 135, 36, C.card, 5, '#89653e', 1.2);
-  stitch(u, 192, y - 17, 135, 36);
+  u.rect(192, y - 18, 136, 38, glass, 19, '#fff2b7ae');
   u.icon('coin', 209, y + 1);
-  u.text(s.coins, 223, y + 1, 14, C.ink, true, 'left', 44);
-  u.icon('ball', 280, y + 1, C.brown, 0.88);
-  u.text(s.balls, 294, y + 1, 14, C.ink, true, 'left', 26);
+  u.text(s.coins, 223, y + 1, 14, '#ffe189', true, 'left', 43);
+  art(u, 'balls', 280, y + 1, 28);
+  u.text(s.balls, 294, y + 1, 14, C.card, true, 'left', 26);
   orb(u, '设置', 355, y + 1, 20, 'settings', '', () => g.go('settings'));
   if (g.page.wild?.ready) {
     choices(u, g, g.page.wild);
     navigation(u, g);
     return;
   }
-  u.rect(15, y + 37, 176, 29, '#1b402fc9', 5);
-  u.icon('pin', 30, y + 51, C.card, 0.72);
+  u.rect(13, y + 34, 184, 32, glass, 16);
+  miniature(u, 'weather', 32, y + 50, 25);
   const forecast = g.region.field ? '野战' + g.region.field.label : cl.time + cl.weather;
-  u.text(g.region.name + ' · ' + forecast, 44, y + 51, 12.5, C.card, true, 'left', 143);
-  u.hit('climate', 14, y + 34, 165, 40, () => g.go('weather'));
+  u.text(g.region.name + ' · ' + forecast, 49, y + 50, 12.5, C.card, true, 'left', 134);
+  u.hit('climate', 13, y + 30, 184, 40, () => g.go('weather'));
 
   const first = s.mainStory.cursor < 2,
     finding = s.mainStory.cursor === 2 && !s.caught,
     step = STORY[s.mainStory.cursor];
   const goal = !first && step && storyGuide(s, step);
   const ready = step && storyProgress(s, step) === (step.total || 1);
-  const status = first ? (s.post.seals.length === 3 ? '点这里回林口' : '点这里去拾取') :
-    finding ? '点这里寻访林灵' : step && (ready ? '可记入手记' :
-    goal && !regionUnlocked(s, goal.region) ? lockHint(s,goal.region) :
-    goal?.progress || (step.total > 1 ? storyProgress(s, step) + ' / ' + step.total : ''));
-  const quest = first
+  const status = first
     ? s.post.seals.length === 3
-      ? '拆开第一封信'
-      : '拾取邮票   ' + s.post.seals.length + ' / 3'
-    : step?.title || '归航手记';
-  ctx.save();
-  ctx.translate(101, y + 97);
-  ctx.rotate(-0.032);
-  u.rect(-87, -19, 174, 39, '#64422255', 5);
-  u.rect(-87, -21, 174, 39, '#ffedbf', 5, '#84603f', 1.25);
-  stitch(u, -87, -21, 174, 39);
-  tape(u, -29, -21, 40, -0.07);
-  miniature(u, 'mail', -66, -1, 29);
-  u.text(quest, -46, status ? -8 : -1, status ? 12.5 : 14, C.ink, true, 'left', 105);
-  if (status) u.text(status, -46, 6, 11, C.teal, true, 'left', 105);
-  u.icon('arrow', 71, -1, C.red, 0.8);
-  ctx.restore();
-  u.hit('主线手记', 12, y + 77, 175, 40, () => {
+      ? '点这里回林口'
+      : '点这里去拾取'
+    : finding
+      ? '点这里寻访林灵'
+      : step &&
+        (ready
+          ? '可记入手记'
+          : goal && !regionUnlocked(s, goal.region)
+            ? lockHint(s, goal.region)
+            : goal?.progress || (step.total > 1 ? storyProgress(s, step) + ' / ' + step.total : ''));
+  const stamps = first && s.post.seals.length < 3;
+  const quest = first ? (stamps ? '拾取邮票' : '拆开第一封信') : step?.title || '归航手记';
+  const by = y + 98;
+  u.rect(13, by - 20, 184, 46, '#67472666', 16);
+  u.rect(13, by - 23, 184, 46, '#fff5d7', 16, '#efa63d', 1.7);
+  u.dot(37, by, 17, ready ? '#ffe093' : '#f9e4b3');
+  miniature(u, 'mail', 37, by, 30);
+  u.text(quest, 59, by - (status ? 8 : 0), 13, C.ink, true, 'left', stamps ? 56 : 109);
+  if (stamps)
+    for (let i = 0; i < 3; i++) {
+      u.dot(127 + 16 * i, by - 8, 6.6, i < s.post.seals.length ? C.teal : '#dac8a2');
+      if (i < s.post.seals.length) u.icon('check', 127 + 16 * i, by - 8, C.card, 0.55);
+    }
+  if (status) u.text(status, 59, by + 9, 11.5, C.teal, true, 'left', 111);
+  u.icon('arrow', 181, by, C.red, 0.83);
+  u.hit('主线手记', 13, by - 23, 184, 46, () => {
     if (first) return g.followMail();
     if (goal && regionUnlocked(s, goal.region)) return g.visitStory();
     g.root('journal');
@@ -24858,6 +25092,7 @@ module.exports = { shell };
 
 },
 "ui/egg-counter.js": function(module, exports, require) {
+const { crest } = require("ui/elements.js");
 const shop = require("core/egg-shop.js");
 const N = require("core/nursery.js");
 const { TYPES, species } = require("core/engine.js");
@@ -24879,45 +25114,74 @@ const progress = s => {
 };
 
 function store(u,g,p,s) {
-  const rank = p.rank ?? 0, type = p.type || 'all', grade = shop.grades[rank];
-  const offer = shop.offer(rank,type);
+  const rank = p.rank ?? 0,
+    type = p.type || 'all',
+    grade = shop.grades[rank];
+  const offer = shop.offer(rank, type);
   const b = brush(u.c);
-  u.title('选评级',s.coins+' 金币');
-  shop.grades.forEach((v,i)=>{
-    const x=17+i*72, y=u.y, on=i===rank;
-    u.rect(x,y,67,100,on?C.pine:C.card,10,on?C.pine:C.line);
-    const lift = on && !s.calm ? Math.sin(u.now/330)*2 : 0;
-    shell(b,pattern(i,type),x+34,y+31+lift,.87);
-    u.text(v.name,x+34,y+64,15,on?C.card:C.ink,true,'center');
-    u.text(v.price+' 金',x+34,y+85,12,on?'#ffe18a':C.dim,true,'center');
+  u.title('选评级', s.coins + ' 金币');
+  shop.grades.forEach((v, i) => {
+    const x = 17 + i * 72,
+      y = u.y,
+      on = i === rank;
+    u.rect(x, y, 67, 100, on ? C.pine : C.card, 10, on ? C.pine : C.line);
+    const lift = on && !s.calm ? Math.sin(u.now / 330) * 2 : 0;
+    shell(b, pattern(i, type), x + 34, y + 31 + lift, 0.87);
+    u.text(v.name, x + 34, y + 64, 15, on ? C.card : C.ink, true, 'center');
+    u.text(v.price + ' 金', x + 34, y + 85, 12, on ? '#ffe18a' : C.dim, true, 'center');
     if (v.level > shop.level(s)) {
-      u.rect(x+29,y+2,36,17,C.brown,6);
-      u.text('Lv.'+v.level,x+47,y+10,11,C.card,true,'center');
+      u.rect(x + 29, y + 2, 36, 17, C.brown, 6);
+      u.text('Lv.' + v.level, x + 47, y + 10, 11, C.card, true, 'center');
     }
-    u.hit('grade-'+i,x,y,67,100,()=>{p.rank=i;g.invalidate();});
+    u.hit('grade-' + i, x, y, 67, 100, () => {
+      p.rank = i;
+      g.invalidate();
+    });
   });
-  u.y+=108;
-  u.title('选属性 · 主副属性均可','指定属性不加价');
-  shop.types.forEach((id,i)=>{
-    const {x,w}=u.gridCell(i,shop.types.length,5,5);
-    const y=u.y+Math.floor(i/5)*45, on=type===id, ink=TYPES[id]?.color || C.pine;
-    u.rect(x,y,w,40,on?C.pine:C.card,9,on?C.pine:C.line);
-    u.dot(x+12,y+20,5,ink);
-    u.text(id==='all'?'不限':TYPES[id].name,x+w*.58,y+20,14,on?C.card:C.ink,true,'center');
-    u.hit('element-'+id,x,y,w,40,()=>{p.type=id;g.invalidate();});
+  u.y += 108;
+  u.title('选属性 · 主副属性均可', '指定属性不加价');
+  shop.types.forEach((id, i) => {
+    const { x, w } = u.gridCell(i, shop.types.length, 5, 5);
+    const y = u.y + Math.floor(i / 5) * 45,
+      on = type === id;
+    u.rect(x, y, w, 40, on ? C.pine : C.card, 9, on ? C.pine : C.line);
+    if (id === 'all') u.star(x + 16, y + 20, 10, '#edaf4b');
+    else crest(u, id, x + 16, y + 20, 12);
+    u.text(id === 'all' ? '不限' : TYPES[id].name, x + w * 0.68, y + 20, 13, on ? C.card : C.ink, true, 'center');
+    u.hit('element-' + id, x, y, w, 40, () => {
+      p.type = id;
+      g.invalidate();
+    });
   });
-  u.y+=186;
+  u.y += 186;
   if (!offer) {
-    const available=shop.grades.filter((_,i)=>shop.offer(i,type)).map(v=>v.name);
-    u.title(name({rank,type})+' · 无货');
-    u.para('该属性可选评级为'+available.join('、')+'。请切换评级或选择「不限」。',C.red);
+    const available = shop.grades.filter((_, i) => shop.offer(i, type)).map((v) => v.name);
+    u.title(name({ rank, type }) + ' · 无货');
+    u.para('该属性可选评级为' + available.join('、') + '。请切换评级或选择「不限」。', C.red);
     return;
   }
-  const why=shop.blocked(s,rank,type);
-  u.title(name(offer),grade.steps+' 步 · '+offer.choices.length+' 种');
-  u.para('稀有林灵 '+grade.rare+'%　特殊毛色 '+grade.coat+'%',C.teal);
-  u.actions([['查看概率与购买  ·  '+grade.price+' 金币',()=>g.go('eggOffer',{rank,type}),'green','','preview-egg']]);
-  if (why) u.para(why+' · '+progress(s),C.red);
+  const why = shop.blocked(s, rank, type);
+  u.title(name(offer), grade.steps + ' 步 · ' + offer.choices.length + ' 种');
+  for (const [i, txt, n, color] of [
+    [0, '稀有', grade.rare, '#e89528'],
+    [1, '异色', grade.coat, '#9977c4']
+  ]) {
+    const x = 17 + i * 183;
+    u.text(txt, x, u.y + 10, 13, C.ink, true);
+    u.bar(x + 36, u.y + 6, 87, 8, n, 100, color);
+    u.text(n + '%', x + 168, u.y + 10, 12, C.ink, true, 'right');
+  }
+  u.y += 30;
+  u.actions([
+    [
+      '查看概率与购买  ·  ' + grade.price + ' 金币',
+      () => g.go('eggOffer', { rank, type }),
+      'green',
+      '',
+      'preview-egg'
+    ]
+  ]);
+  if (why) u.para(why + ' · ' + progress(s), C.red);
   u.para('每枚蛋随机孵出一只初始形态的林灵。神兽与守护者不出售。');
 }
 
@@ -24944,9 +25208,18 @@ function checkout(g,p,s) {
       },'green','','confirm-egg']
     ],2);
     u.title('可能孵出的林灵','共 '+choices.length+' 种 · 概率取近似值');
-    choices.forEach(({id,chance})=>{
-      const sp=species(id);
-      u.row(sp.name,typeText(id)+' · '+sp.rarity,null,{pic:id,tag:Number(chance.toFixed(2))+'%'});
+    choices.forEach(({id,chance},i)=>{
+      const sp=species(id), x=16+(i%3)*122, y=u.y;
+      if(y+134>u.min&&y<u.max){
+        u.rect(x,y,114,131,sp.rarity==='稀有'?'#ffedbb':C.card,13,C.line);
+        u.dot(x+57,y+37,31,sp.color+'42');
+        u.portrait(id,x+23,y+3,68);
+        crest(u,sp.type,x+15,y+16,11);
+        u.text(sp.name,x+57,y+80,14,C.ink,true,'center',102);
+        u.text(typeText(id)+' · '+sp.rarity,x+57,y+99,12,C.dim,false,'center',107);
+        u.text(Number(chance.toFixed(2))+'%',x+57,y+118,13,C.teal,true,'center');
+      }
+      if(i%3===2||i===choices.length-1)u.y+=140;
     });
   }];
 }
@@ -25101,6 +25374,7 @@ module.exports = { choices, marker };
 
 },
 "ui/battle.js": function(module, exports, require) {
+const { crest } = require("ui/elements.js");
 const guardian = require("core/guardian.js");
 const held = require("core/held-effects.js");
 const { albumFrame, linen, airmail, strip } = require("ui/postal.js");
@@ -25308,7 +25582,19 @@ function field(u, g, b, y, h) {
     }
     u.text(`${hp}/${maxHP(c)}`, px + boxW - 11, boxY + (duo ? 32 : 62), 11.5, C.ink, true, 'right', 66);
     if (!duo) {
-      u.text(typeText(c) + '  ·  速度 ' + battleSpeed(c, a), px + 11, boxY + 33, 11.5, C.dim);
+      const types = typesOf(c);
+      types.forEach((t, i) => crest(u, t, px + 18 + i * 17, boxY + 33, 8));
+      u.text(
+        typeText(c),
+        px + 13 + 17 * types.length,
+        boxY + 33,
+        11.5,
+        C.ink,
+        true,
+        'left',
+        85 - 17 * types.length
+      );
+      u.text('速度 ' + battleSpeed(c, a), px + boxW - 10, boxY + 33, 11.5, C.dim, false, 'right', 54);
       u.text(hp && !c.hp ? '生命' : condition(b, c) || '生命', px + 11, boxY + 62, 11.5, a.status ? C.red : C.teal, true, 'left', 93);
     }
     if (!ally && b.menu === 'aim' && c.hp)
@@ -26526,6 +26812,8 @@ module.exports = { projectile, flourish };
 
 },
 "ui/collections.js": function(module, exports, require) {
+const { camp, roster, profile, radar } = require("ui/glade.js");
+const { crest } = require("ui/elements.js");
 const { art } = require("ui/item-art.js");
 const { tabs, counters } = require("ui/folio.js");
 const { compact } = require("ui/item-tip.js");
@@ -26555,8 +26843,7 @@ const {
   availableMoves,
   maxMovePP,
   equipMove,
-  moveSummary,
-  battleSpeed
+  moveSummary
 } = require("core/moves.js");
 const { ITEMS, itemCount, canUseItem, setHeldItem } = require("core/items.js");
 const { MACHINES, unlocked, teach, savePreset, applyPreset, membersById } = require("core/training.js");
@@ -26591,23 +26878,7 @@ const itemList = Object.keys(ITEMS);
 function strength(u, c) {
   const list = Object.entries(stats).map(([key, label]) => [key, label, trainedStat(c, key)]);
   u.title('培养属性', '合计 ' + list.reduce((a, t) => a + t[2], 0));
-  for (const [key, label, value] of list) {
-    const bonus = statBonus(c, key);
-    u.text(label, 22, u.y + 10, 13, C.dim);
-    u.bar(
-      72,
-      u.y + 6,
-      205,
-      8,
-      value,
-      150,
-      key === 'hp' ? '#72af62' : key.includes('special') ? '#88a9bd' : '#e7ac54'
-    );
-    u.text(value, 316, u.y + 10, 13, C.ink, true, 'right');
-    if (bonus) u.text('+' + bonus, 365, u.y + 10, 12, C.teal, true, 'right');
-    u.y += 25;
-  }
-  u.y += 7;
+  radar(u,c,list,statBonus);
 }
 
 function forms(u, g, from, to, stone) {
@@ -26725,12 +26996,9 @@ const collections = {
     '我的伙伴',
     s.party.length + ' / 6 同行',
     (u) => {
-      const y = u.y,
-        c = g.leader;
-      vista(u, 16, y, 358, u.flex(153), s.region, { pic: c, house: true });
-      shortcut(u, g, s, y + 9);
-      ribbon(u, '领队  ' + nameOf(c), 269, y + 129 + u.extra, 154);
-      u.y += u.extra + 164;
+      const top = u.y;
+      camp(u,g,s);
+      shortcut(u,g,s,top);
       u.actions(
         [
           ['全队休憩', () => g.heal(), 'green'],
@@ -26743,13 +27011,7 @@ const collections = {
       for (const [group, label] of groups) {
         if (!s[group].length) continue;
         u.title(label, s[group].length + ' 位');
-        party(
-          u,
-          s[group],
-          (c, i) => () => g.go('partner', { c, group, i }),
-          (c) => (c.hp ? '生命 ' + c.hp + ' / ' + maxHP(c) : '已倒下'),
-          (c) => c === g.leader
-        );
+        roster(u,g,group);
       }
     }
   ],
@@ -26759,43 +27021,19 @@ const collections = {
     (u) => {
       const c = p.c,
         sp = species(c.id);
-      vista(u, 16, u.y, 358, u.flex(173), s.region, { pic: c });
-      ribbon(u, typeText(c) + '  ·  Lv.' + c.level, 91, u.y + 19, 134);
-      u.y += u.extra + 181;
-      u.title('生命 ' + c.hp + ' / ' + maxHP(c), '速度 ' + battleSpeed(c));
-      u.hp(c, 20, u.y, 350);
-      u.y += 20;
-      u.text('经验 ' + c.xp + ' / ' + c.level * 20, 20, u.y + 9, 13, C.dim);
-      u.bar(161, u.y + 5, 209, 8, c.xp, c.level * 20, '#cd9649');
-      u.y += 29;
-      if (c.mail)
-        u.actions([['同行回忆  ·  羁绊 ' + c.mail.bond, () => g.go('memory', { c }), 'mint', '', 'bond']]);
-      if (p.group === 'party')
-        u.actions([
-          [
-            g.leader === c ? '当前领队' : '设为领队',
-            c.hp && g.leader !== c
-              ? () => {
-                  s.active = p.i;
-                  g.save();
-                  g.back();
-                  g.notify(nameOf(c) + '成为了领队');
-                }
-              : null,
-            'green'
-          ]
-        ]);
-      else
-        u.actions([
-          [
-            '加入同行队伍',
-            () =>
-              g.go('swap', {
-                c
-              }),
-            'green'
-          ]
-        ]);
+      profile(u, g, c);
+      const switchLeader = () => {
+        s.active = p.i;
+        g.save();
+        g.back();
+        g.notify(nameOf(c) + '成为了领队');
+      };
+      const lead =
+        p.group === 'party'
+          ? [g.leader === c ? '当前领队' : '设为领队', c.hp && g.leader !== c ? switchLeader : null, 'green']
+          : ['加入同行队伍', () => g.go('swap', { c }), 'green'];
+      const bond = ['同行回忆 · 羁绊 ' + c.mail?.bond, () => g.go('memory', { c }), 'mint', '', 'bond'];
+      u.actions(c.mail ? [bond, lead] : [lead], 2, 42);
       tiles(u, [
         {
           label: '技能管理',
@@ -27050,8 +27288,7 @@ const collections = {
             v = MOVES[a.id],
             t = TYPES[v.type];
           u.rect(x, u.y, 114, 67, a.id === id ? C.mint : C.card, 12, a.id === id ? C.teal : C.line, 1.5);
-          u.dot(x + 23, u.y + 21, 15, t.color);
-          u.text(t.name, x + 23, u.y + 21, 11, '#fff', true, 'center');
+          crest(u,v.type,x+23,u.y+21,15);
           u.text(v.name, x + 74, u.y + 21, 13, C.ink, true, 'center', 66);
           u.text(
             c.moves.includes(a.id) ? '出战中' : a.level > c.level ? 'Lv.' + a.level + ' 解锁' : '可装备',
@@ -27321,9 +27558,10 @@ const collections = {
         u.text(text, 20, u.y + 17, 12, C.ink, true);
         if (!set.length) u.text('无', 125, u.y + 17, 13, C.dim);
         set.forEach((k, i) => {
-          const x = 121 + i * 48;
-          u.rect(x - 19, u.y + 3, 42, 28, TYPES[k].color, 12);
-          u.text(TYPES[k].name, x + 2, u.y + 17, 12, '#fff', true, 'center');
+          const w = Math.min(55, 270 / set.length),
+            x = 101 + i * w;
+          crest(u, k, x + 12, u.y + 17, 12);
+          u.text(TYPES[k].name, x + 27, u.y + 17, 12, C.ink, true, 'left', w - 28);
         });
         u.y += 39;
       }
@@ -27346,7 +27584,7 @@ const collections = {
           );
         const tx = stacked ? cx : cx + w * 0.21,
           ty = stacked ? u.y + cell - 14 : u.y + cell / 2;
-        u.dot(tx - 17, ty, 4, TYPES[k].color);
+        crest(u,k,tx-18,ty,9);
         u.text(TYPES[k].name, tx + 5, ty, 13, C.ink, true, 'center');
         u.hit('type-' + k, x, u.y, w, cell, () => {
           p.type = k;
@@ -27363,8 +27601,259 @@ module.exports = {
 };
 
 },
+"ui/glade.js": function(module, exports, require) {
+// A clearing in the current region. Each party member is a live target.
+const { brush, palettes, noise } = require("core/book.js");
+const { species, maxHP, typesOf, TYPES } = require("core/engine.js");
+const { wash, C } = require("ui/postal.js");
+const { begin, end } = require("ui/vignettes.js");
+const { miniature } = require("ui/insignia.js");
+const { companion, greet } = require("ui/affection.js");
+const { battleSpeed } = require("core/moves.js");
+const { crest } = require("ui/elements.js");
+
+function glade(u, y, h, r) {
+  const b = brush(u.c),
+    p = palettes[r],
+    time = u.g.state.calm ? 0 : u.now / 1450;
+  begin(u, 0, y, 390, h, 0);
+  u.rect(0, 0, 390, h, wash(u, 0, h, '#52bfd2', '#fff3bb', p[0]));
+  for (const radius of [70, 50, 32]) b.dot(271, h * 0.32, radius, radius === 32 ? '#fffad4' : '#fff8c645');
+  for (let i = 0; i < 4; i++) {
+    const x = 40 + noise(i, 80) * 290 + Math.sin(time * 0.33 + i) * 14;
+    for (let j = -2; j <= 2; j++)
+      b.oval(x + j * 15, h * (0.14 + 0.18 * noise(i, 3)), 20, 11 - Math.abs(j) * 3, '#fffdf58c');
+  }
+  // Rounded ridges with a low saddle behind the setting sun.
+  b.path(
+    '#7cb8ab',
+    null,
+    0,
+    -10,
+    h * 0.31,
+    [45, h * 0.11, 119, h * 0.36],
+    [157, h * 0.21, 201, h * 0.34],
+    [254, h * 0.5, 306, h * 0.38],
+    [353, h * 0.22, 401, h * 0.28],
+    [401, h * 0.7],
+    [-10, h * 0.7]
+  );
+  b.path(
+    '#509c91',
+    null,
+    0,
+    -10,
+    h * 0.52,
+    [43, h * 0.35, 86, h * 0.41],
+    [145, h * 0.54, 217, h * 0.46],
+    [310, h * 0.36, 384, h * 0.5],
+    [402, h * 0.48],
+    [402, h * 0.71],
+    [-10, h * 0.71]
+  );
+  for (let i = 0; i < 52; i++) {
+    const x = 8 * i,
+      k = h * (0.08 + 0.13 * noise(i, 45) + 0.07 * Math.cos(x / 75));
+    b.path('#397c70', null, 0, x - 11, h * 0.65, [x, h * 0.65 - k], [x + 11, h * 0.65]);
+  }
+  b.path(
+    p[2],
+    null,
+    0,
+    -10,
+    h * 0.49,
+    [110, h * 0.7, 214, h * 0.58],
+    [342, h * 0.47, 401, h * 0.51],
+    [401, h * 0.69],
+    [-10, h * 0.69]
+  );
+  u.rect(0, h * 0.64, 390, h * 0.36, wash(u, h * 0.64, h * 0.36, p[5], '#d9f0bb'));
+  for (let j = 0; j < 22; j++) b.oval(390 * noise(j, 1), h * (0.64 + 0.13 * noise(j, 34)), 9, 1, '#fffad6a8');
+  b.oval(195, h * 1.01, 310, h * 0.3, p[0]);
+  b.oval(195, h * 0.92, 147, h * 0.16, '#fff6b366');
+  for (const d of [-1, 1]) {
+    for (let i = 0; i < 4; i++)
+      b.at(
+        195 + d * (109 + 33 * i),
+        h * (0.69 + i * 0.05),
+        h * (0.005 + i * 0.002),
+        b.tree,
+        p,
+        0.15 + i * 0.17,
+        i % 2 === 0
+      );
+    for (let i = 0; i < 32; i++) {
+      const x = 195 + d * (143 + i * 1.8),
+        py = h * (0.83 + 0.17 * noise(i, d));
+      b.oval(x, py, 8, 25 * noise(i, 18) + 5, p[(i % 3) + 1], d * (i % 4) * 0.33);
+      if (i % 3 === 0) b.flower(x, py - 7, (i % 4) + 2, i % 2 ? '#fffad4' : '#ffbc54');
+    }
+    for (let j = 0; j < 9; j++) {
+      const x = 195 + d * (150 + j * 7),
+        py = h * (0.03 + 0.22 * noise(j, 5));
+      b.line(p[3], 1.5, x, 0, [x, py]);
+      b.oval(x - 4, py, 5, 10, p[2], -0.6);
+      b.oval(x + 4, py - 8, 5, 10, p[3], 0.65);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = noise(i, 58) * 390,
+      py = h * (0.3 + 0.53 * noise(i, 3)) + Math.sin(i + time) * 7;
+    b.dot(x, py, 5, '#fff7aa36');
+    u.star(x, py, 2.6 + Math.sin(i + time), '#fffbc8');
+  }
+  end(u);
+}
+
+function leaderArt(u, c, x, y, size) {
+  companion(u, brush(u.c), c, x, y, size, x > 195 ? -1 : 1);
+  u.hit('pet-portrait', x - size * 0.5, y - size * 0.87, size, size * 0.94, () => greet(u.g), 'key');
+}
+
+function camp(u, g, s) {
+  const y = u.y - 12,
+    c = g.leader;
+  const others = s.party.map((pet, i) => ({ pet, i })).filter((a) => a.pet !== c);
+  const h = u.flex(others.length ? 264 : 213);
+  glade(u, y, h, s.region);
+  const size = Math.min(others.length ? 148 : 199, h * (others.length ? 0.46 : 0.67));
+  leaderArt(u, c, 195, y + h * (others.length ? 0.675 : 0.87), size);
+  if (others.length)
+    others.forEach(({ pet, i }, j) => {
+      const w = 342 / others.length,
+        x = 24 + w * (j + 0.5),
+        base = y + h - 7;
+      const z = Math.min(68, w - 3, h * 0.255);
+      brush(u.c).oval(x, base - 1, z * 0.4, 5, '#0a4a4145');
+      const dy = s.calm ? 0 : Math.sin(u.now / 330 + i) * 2;
+      u.portrait(pet, x - z / 2, base - z + dy, z);
+      u.hp(pet, x - z * 0.36, base - 4, z * 0.72);
+      u.hit(
+        'camp-pet-' + i,
+        x - z / 2,
+        base - z,
+        z,
+        z,
+        () => g.go('partner', { c: pet, group: 'party', i }),
+        'key'
+      );
+    });
+  u.rect(14, y + 12, 127, 32, '#103c3dea', 16);
+  u.dot(33, y + 28, 12, '#ffe397');
+  miniature(u, 'paw', 33, y + 28, 23);
+  u.text('轻触摸摸头', 49, y + 28, 13, '#fff7d7', true);
+  u.y = y + h + 9;
+}
+
+function roster(u, g, group) {
+  const list = g.state[group];
+  for (let i = 0; i < list.length; i += 2) {
+    const y = u.y;
+    u.y += 94;
+    if (y + 85 < u.min || y > u.max) continue;
+    list.slice(i, i + 2).forEach((c, j) => {
+      const index = i + j,
+        sp = species(c.id),
+        on = g.leader === c,
+        wide = list.length === 1;
+      const w = wide ? 358 : 175,
+        x = 16 + j * 183,
+        tx = x + (wide ? 95 : 73),
+        right = x + w - 12;
+      u.rect(x, y + 3, w, 84, '#30391b29', 15);
+      u.rect(x, y, w, 84, on ? '#fff5d3' : C.card, 15, on ? '#e1a043' : C.line, on ? 2 : 1);
+      const r = wide ? 35 : 28;
+      u.dot(x + r + 8, y + 42, r, sp.color + '42');
+      u.portrait(c, x + 6, y + 40 - r, r * 2 + 4);
+      if (on) u.star(x + 17, y + 15, 9, '#eb9828');
+      u.text(c.nickname || sp.name, tx, y + 20, 15, C.ink, true, 'left', right - tx - (wide ? 71 : 0));
+      if (wide) {
+        u.text(on ? '领队' : '营地', right - 8, y + 19, 13, C.brown, true, 'right');
+        typesOf(c).forEach((t, i) => crest(u, t, tx + 90 + i * 29, y + 39, 12));
+      }
+      u.text('Lv. ' + c.level, tx, y + 40, 12, C.teal, true);
+      if (!wide) crest(u, sp.type, right - 9, y + 40, 10);
+      u.hp(c, tx, y + 52, right - tx);
+      u.text(c.hp ? c.hp + ' / ' + maxHP(c) : '已倒下', tx, y + 70, 12, c.hp ? C.dim : C.red, true);
+      u.hit(sp.name, x, y, w, 84, () => g.go('partner', { c, group, i: index }));
+    });
+  }
+}
+
+function profile(u, g, c) {
+  const y = u.y - 12,
+    h = u.flex(193),
+    x = 98;
+  glade(u, y, h, g.state.region);
+  leaderArt(u, c, x, y + h * 0.87, Math.min(h * 0.78, 164));
+  const ty = y + h * 0.5 - 74;
+  u.rect(186, ty, 191, 151, '#103a3be8', 19, '#f8e8a2', 1.5);
+  u.text('Lv.' + c.level, 201, ty + 23, 17, '#ffe795', true);
+  typesOf(c).forEach((t, i) => crest(u, t, 325 + i * 28, ty + 23, 12));
+  u.text(
+    typesOf(c)
+      .map((t) => TYPES[t].name)
+      .join('/') + '系',
+    201,
+    ty + 48,
+    13,
+    '#b5f3d1',
+    true
+  );
+  u.text('速度 ' + battleSpeed(c), 361, ty + 48, 13, '#fffcd9', true, 'right');
+  for (const [j, label, value, max, col] of [
+    [0, '生命', c.hp, maxHP(c), '#86dc7e'],
+    [1, '经验', c.xp, c.level * 20, '#ffc85d']
+  ]) {
+    const n = ty + 75 + j * 39;
+    u.text(label, 201, n, 13, '#fff9dd', true);
+    u.text(value + ' / ' + max, 361, n, 13, col, true, 'right');
+    u.bar(201, n + 11, 160, 8, value, max, col);
+  }
+  u.y = y + h + 10;
+}
+function radar(u, c, stats, statBonus) {
+  const x = 195,
+    y = u.y + 109,
+    r = 82;
+  const pts = stats.map((_, i) => [Math.sin((i * Math.PI) / 3), -Math.cos((i * Math.PI) / 3)]);
+  const plot = (scale) => pts.map(([a, b], i) => [x + a * scale(i), y + b * scale(i)]);
+  for (let j = 4; j >= 1; j--) {
+    const ring = plot(() => (r * j) / 4);
+    u.path(ring, j % 2 ? '#e1f3d9' : '#fffbec', 1, true);
+    u.path([...ring, ring[0]], '#94bb9a', 1.2);
+  }
+  for (const point of plot(() => r)) u.path([[x, y], point], '#98c6a4', 1);
+  const cap = Math.max(150, ...stats.map((t) => t[2]));
+  const shape = plot((i) => (r * stats[i][2]) / cap);
+  u.path(shape, '#25b68e72', 1, true);
+  u.path([...shape, shape[0]], C.teal, 2.5);
+  stats.forEach(([key, label, n], i) => {
+    const bonus = statBonus(c, key),
+      [a, b] = pts[i];
+    u.dot(...shape[i], 4, C.pine);
+    u.dot(...shape[i], 2, '#ffdb6c');
+    u.text(
+      label + ' ' + n + (bonus ? ' (+' + bonus + ')' : ''),
+      x + a * 143,
+      y + b * 99,
+      13,
+      C.ink,
+      true,
+      'center',
+      100
+    );
+  });
+  u.y += 228;
+}
+module.exports = { camp, roster, profile, radar };
+
+},
 "ui/album.js": function(module, exports, require) {
 const { albumFrame, check, tape } = require("ui/postal.js");
+const { ring } = require("ui/controls.js");
+const { crest } = require("ui/elements.js");
+const { miniature } = require("ui/insignia.js");
 const { medallion } = require("ui/buttons.js");
 const { art } = require("ui/item-art.js");
 const { lineRow } = require("ui/nursery.js");
@@ -27406,7 +27895,7 @@ function album(g, p, s) {
     n + ' / ' + SPECIES.length + ' 种',
     (u) => {
       const y = u.y,
-        h = clamp((u.max - u.min) * 0.29, 114, 208);
+        h = clamp((u.max - u.min) * 0.29, 144, 208);
       const chosen = ids.find((sp) => sp.id === p.focus) || ids.find((sp) => seen.has(sp.id)) || ids[0];
       const claimable = prize && n >= prize[0];
       const known = chosen && seen.has(chosen.id);
@@ -27432,13 +27921,16 @@ function album(g, p, s) {
         '',
         'milestones'
       );
-      u.y += h + 5;
-      u.para(s.legacyInvites || s.caught ? '金星邀约每 6 分钟随天气轮换，每轮全地图共享一次。' :
-        '森林与湖畔的金星邀约在首次结伴后开放，每 6 分钟轮换。沿途仍可能遇到稀有林灵。', C.teal, 13);
-      u.title(
-        '已遇见 ' + seen.size + ' 种',
-        !prize ? '邮戳已集齐' : claimable ? '收集奖励待领取' : '再收集 ' + (prize[0] - n) + ' 种领邮戳'
-      );
+      const tx = 313,
+        ty = y + h - 42;
+      u.dot(tx, ty, 34, '#123636eb');
+      ring(u, tx, ty, 30, '#56887d', 4);
+      ring(u, tx, ty, 30, '#ffda66', 4, prize ? Math.min(1, n / prize[0]) : 1);
+      u.text(prize ? n + ' / ' + prize[0] : '完成', tx, ty - 6, 13, '#fff8d4', true, 'center', 53);
+      u.text('邮戳', tx, ty + 11, 11, '#ffe692', true, 'center');
+      u.hit('album-prize', tx - 34, ty - 34, 68, 68, () => g.go('milestones'), 'key');
+      if (known) crest(u, chosen.type, 47, y + 54, 14);
+      u.y += h + 10;
       u.tabs(
         [
           ['all', '全部'],
@@ -27458,36 +27950,82 @@ function album(g, p, s) {
         ]),
         40
       );
-      u.actions(
-        [
-          [
-            p.type ? TYPES[p.type].name + '系' : '全部属性',
-            () => g.go('dexFilters', { parent: p }),
-            'soft',
-            '',
-            'dex-types'
-          ],
-          [
-            p.region != null ? REGIONS[p.region].name : '全部地区',
-            () => g.go('dexFilters', { parent: p, regions: true }),
-            'soft',
-            '',
-            'dex-regions'
-          ],
-          [p.query ? '清除 ' + p.query : '名称或编号', () => search(g, p), 'mint', '', 'dex-search']
-        ],
-        3,
-        39
+      const cy = u.y,
+        filtering = p.type || p.region != null || p.query;
+      const toggle = () => {
+        p.tools = !p.tools;
+        p.scroll = 0;
+        g.invalidate();
+      };
+      miniature(u, 'dex', 31, cy + 19, 29);
+      u.text('已遇见 ' + seen.size + ' 种', 53, cy + 18, 14, C.ink, true, 'left', 113);
+      u.button(
+        167,
+        cy,
+        96,
+        38,
+        '研究台',
+        () => {
+          p.lab = !p.lab;
+          p.scroll = 0;
+          g.invalidate();
+        },
+        p.lab ? 'green' : 'soft',
+        '',
+        'album-lab'
       );
-      u.actions(
-        [
-          ['卡牌图鉴', () => g.go('cardBook'), 'mint', '', 'card-book'],
-          ['研究手册', () => g.go('research'), 'soft'],
-          ['属性克制', () => g.go('types'), 'soft']
-        ],
-        3,
-        37
+      u.button(
+        272,
+        cy,
+        102,
+        38,
+        p.tools ? '收起筛选' : filtering ? '已筛选' : '筛选搜索',
+        toggle,
+        filtering || p.tools ? 'green' : 'mint',
+        '',
+        'album-tools'
       );
+      u.y += 49;
+      if (p.tools)
+        u.actions(
+          [
+            [
+              p.type ? TYPES[p.type].name + '系' : '全部属性',
+              () => g.go('dexFilters', { parent: p }),
+              'soft',
+              '',
+              'dex-types'
+            ],
+            [
+              p.region != null ? REGIONS[p.region].name : '全部地区',
+              () => g.go('dexFilters', { parent: p, regions: true }),
+              'soft',
+              '',
+              'dex-regions'
+            ],
+            [p.query ? '清除 ' + p.query : '名称或编号', () => search(g, p), 'mint', '', 'dex-search']
+          ],
+          3,
+          39
+        );
+      if (p.lab) {
+        u.para(
+          s.legacyInvites || s.caught
+            ? '金星邀约每 6 分钟随天气轮换，每轮全地图共享一次。'
+            : '首次结伴后开启森林与湖畔的金星邀约，每 6 分钟轮换。',
+          C.teal,
+          13
+        );
+        u.actions(
+          [
+            ['卡牌图鉴', () => g.go('cardBook'), 'mint', '', 'card-book'],
+            ['研究手册', () => g.go('research'), 'soft'],
+            ['属性克制', () => g.go('types'), 'soft']
+          ],
+          3,
+          37
+        );
+      }
       if (ids.length !== SPECIES.length) u.title('林灵名册', ids.length + ' 种');
       if (!ids.length) {
         u.para('没有符合条件的林灵。可在详情页点星标收藏，或调整筛选。');
@@ -27521,6 +28059,7 @@ function album(g, p, s) {
             c.rotate((j / 4 + i) % 2 ? 0.017 : -0.021);
             c.translate(-cx, -y - 47);
             albumFrame(u, x, y, 83, 94, on);
+            u.dot(cx,y+40,31,seenIt?sp.color+'44':'#dfede2');
             sprite(u, sp, seenIt, cx - 31, y + 8, 62, s.catalog.coats[sp.id]?.[0]);
             if (!seenIt) u.text('?', cx, y + 42, 18, pale, true, 'center');
             u.text(seenIt ? sp.name : serial(sp.id), cx, y + 79, 13, seenIt ? C.ink : C.dim, true, 'center', 75);
@@ -28663,8 +29202,10 @@ module.exports = {
 },
 "ui/journal.js": function(module, exports, require) {
 const { counters, mailbook, switchRow, help } = require("ui/folio.js");
-const { vista, ribbon, tiles, reward, envelope } = require("ui/vignettes.js");
-const { brush } = require("core/book.js");
+const { vista, ribbon, tiles, reward } = require("ui/vignettes.js");
+const { itinerary, fieldAtlas } = require("ui/story-map.js");
+const { miniature } = require("ui/insignia.js");
+const { art } = require("ui/item-art.js");
 const { C } = require("ui/kit.js");
 const { species, initialState } = require("core/engine.js");
 const {
@@ -28679,33 +29220,46 @@ const { storyGuide } = require("core/story-guide.js");
 const { REGIONS, regionUnlocked, lockHint, needsPortal } = require("core/world.js");
 const { restore } = require("save.js");
 const { slotPages, openSlots, importClipboard, previewBackup, backupCurrent, replaceSave } = require("ui/slots.js");
-const clampHeight = (u, h) => Math.max(110, Math.min(h, (u.max - u.min) * 0.29));
 const discoveries = require("core/discoveries.js");
 const forage = require("core/forage.js");
 const journal = {
   portal: require("ui/portal.js").portalPage,
-  fieldNotes: (g,p,s) => ['地区探索',s.post.discoveries.length+' 段奇遇',u=>{
-    const here = forage.secret(s);
-    u.para('完成「接住漂来的木筒」开放湖畔，完成「分辨两盏灯」开放山谷。累计 3 胜、6 胜也可分别前往。',C.teal,13);
-    if (here && !g.inRift()) {
-      u.title(g.region.name, '今日可调查');
-      u.para(here.tale.title+' · '+here.tale.lines[0]);
-      if (s.region < 3) u.para('本区今天只能完成一段。想等下一段？'+discoveries.forecast(s.region),C.teal);
-      u.actions([['沿微光寻路',async ()=>{
-        if (await g.walk(here,here.region)) await forage.investigate(g);
-      },'green','','find-secret']]);
-    } else u.para('每天每区可完成一次奇遇。换个地区继续探索，或明天再来。');
-    if (s.post.discoveries.length)
-      u.actions([['奇遇回顾 · 同行纪念',()=>g.go('keepsakes'),'mint','','review-stories']]);
-    REGIONS.forEach((r,i)=>{
-      if (r.city) return;
-      const list = forage.talesFor(i);
-      const open = regionUnlocked(s,i);
-      u.title(r.name,open ? (s.guardians.includes(i)?'守护者 ✓':'守护者 —')+' · '+(s.claimedCaches.includes(i)?'补给点 ✓':'补给点 —') : '未开放');
-      u.para(list.map((t,j)=>(s.post.discoveries.includes(t.id ?? (i*3+j))?'✓ ':'◇ ')+t.title).join('  '),C.teal,13);
-      if (open && i!==s.region) u.actions([['前往'+r.name,()=>g.travel(i),'mint']]);
-    });
-  }],
+  fieldNotes: (g, p, s) => [
+    '地区探索',
+    s.post.discoveries.length + ' 段奇遇',
+    (u) => {
+      const here = forage.secret(s);
+      if (here && !g.inRift()) {
+        const h = 136;
+        vista(u, 16, u.y, 358, h, s.region, {
+          pic: here.spirit || g.leader,
+          night: true,
+          caption: here.tale.title
+        });
+        ribbon(u, '今日奇遇', 78, u.y + 21, 92);
+        u.y += h + 9;
+        u.para(here.tale.lines[0], C.ink);
+        if (s.region < 3) u.para(discoveries.forecast(s.region), C.teal, 13);
+        u.actions([
+          [
+            '沿微光寻路',
+            async () => {
+              if (await g.walk(here, here.region)) await forage.investigate(g);
+            },
+            'green',
+            '',
+            'find-secret'
+          ]
+        ]);
+      } else u.para('每天每区可完成一次奇遇。换个地区继续探索，或明天再来。');
+      if (s.post.discoveries.length)
+        u.actions([['奇遇回顾 · 同行纪念', () => g.go('keepsakes'), 'mint', '', 'review-stories']]);
+      u.title('探索足迹', '点选地区查看奇遇');
+      if (s.wins < 6 && s.mainStory.cursor < 12)
+        u.para('湖畔需要主线「接住漂来的木筒」或 3 胜，山谷需要「分辨两盏灯」或 6 胜。', C.teal, 13);
+      fieldAtlas(u, g, p, s);
+    }
+  ],
   ...slotPages,
   journal: (g, p, s) => [
     '归航手记',
@@ -28719,28 +29273,12 @@ const journal = {
           ready = n === (step.total || 1);
         const goal = storyGuide(s, step);
         const region = goal?.region ?? step.destination?.region ?? step.region ?? s.region;
-        const h = u.flex(clampHeight(u, 166));
-        vista(u, 16, u.y, 358, h, region, {
-          pic: step.trainer?.team[0].id || g.leader,
-          house: true,
-          caption: '第 ' + (step.chapterIndex + 1) + ' 章 · ' + ch.title
-        });
-        envelope(brush(u.c), 191, u.y + h * 0.42, 1.3);
-        u.hit('story-intro', 16, u.y, 358, h, () => {
-          p.intro = !p.intro;
-          g.invalidate();
-        });
-        ribbon(u, p.intro ? '收起' : '读信', 333, u.y + 21, 61);
-        u.y += h + 9;
-        if (p.intro) u.para(ch.intro);
-        for (let j = 0; j < ch.steps.length; j++) {
-          const x = 18 + j * 89;
-          u.rect(x, u.y, 85, 6, j < step.n ? C.teal : j === step.n ? C.gold : '#ddd2b5', 3);
-        }
-        u.y += 9;
+        itinerary(u, g, ch, step, region);
         u.title(
           i === 0 ? '一封迟到十九年的信' : step.title,
-          step.kind === 'record' ? (step.total === 1 && goal?.progress) || n + ' / ' + step.total : `${step.n + 1} / ${ch.steps.length}`
+          step.kind === 'record'
+            ? (step.total === 1 && goal?.progress) || n + ' / ' + step.total
+            : `${step.n + 1} / ${ch.steps.length}`
         );
         u.para(step.hint, C.ink, 15);
 
@@ -28763,12 +29301,19 @@ const journal = {
         } else if (goal && !atStoryPlace(s, step)) {
           const open = regionUnlocked(s, region);
           if (goal.detail) u.para(goal.detail, C.teal, 13);
-          const build = needsPortal(s,region);
-          if (!open) u.para(REGIONS[region].name + ' · ' + lockHint(s,region));
+          const build = needsPortal(s, region);
+          if (!open) u.para(REGIONS[region].name + ' · ' + lockHint(s, region));
           u.actions([
             [
               open ? goal.label : build ? '查看传送阵' : '去青芽森林练习',
-              open ? () => g.visitStory() : build ? () => g.go('portal') : () => { g.travel(0); return g.search(); },
+              open
+                ? () => g.visitStory()
+                : build
+                  ? () => g.go('portal')
+                  : () => {
+                      g.travel(0);
+                      return g.search();
+                    },
               'green'
             ]
           ]);
@@ -28776,7 +29321,11 @@ const journal = {
           const t = step.trainer;
           u.para(t.team.map((c) => species(c.id).name + ' Lv. ' + c.level).join('、'));
           u.actions([
-            ['挑战' + t.name, () => g.combat.start(t.team[0].id, false, false, t, null, null, null, true), 'green']
+            [
+              '挑战' + t.name,
+              () => g.combat.start(t.team[0].id, false, false, t, null, null, null, true),
+              'green'
+            ]
           ]);
         } else if (step.answers) {
           u.para(step.action);
@@ -28792,21 +29341,32 @@ const journal = {
             ]
           ]);
         }
-        u.actions([['地区探索 · 奇遇与地标',()=>g.go('fieldNotes'),'mint','','field-notes']]);
-        u.title('章末奖励');
-        reward(u, ch.coins, { [ch.item]: ch.qty });
+        const ry = u.y;
+        u.rect(16, ry, 358, 51, '#f6e4ac', 13, '#debf7e');
+        miniature(u, 'star', 41, ry + 25, 32);
+        u.text('章末奖励', 65, ry + 25, 14, C.brown, true);
+        u.icon('coin', 174, ry + 25);
+        u.text(ch.coins, 191, ry + 25, 15, C.brown, true);
+        art(u, ch.item, 270, ry + 25, 37);
+        u.text('×' + ch.qty, 294, ry + 25, 15, C.brown, true);
+        u.y += 61;
       } else {
-        u.actions([['地区探索 · 奇遇与地标',()=>g.go('fieldNotes'),'mint','','field-notes']]);
         u.title('逐日航线 · 全篇完');
         u.para(CHAPTERS[CHAPTERS.length - 1].ending);
       }
-      u.actions(
-        [
-          ['章节目录', () => g.go('chapters')],
-          ['旅途记录', () => g.go('log')]
-        ],
-        2
-      );
+      const links = [
+        ['field-notes', '地区探索', 'explore', 'fieldNotes'],
+        ['章节目录', '章节目录', 'map', 'chapters'],
+        ['旅途记录', '旅途记录', 'journal', 'log']
+      ];
+      links.forEach(([id, label, pic, page], j) => {
+        const x = 16 + j * 122;
+        u.rect(x, u.y, 114, 74, ['#cce9cd', '#f6dab3', '#d1e7e7'][j], 13, C.line);
+        miniature(u, pic, x + 57, u.y + 25, 41);
+        u.text(label, x + 57, u.y + 57, 14, C.ink, true, 'center');
+        u.hit(id, x, u.y, 114, 74, () => g.go(page));
+      });
+      u.y += 81;
     }
   ],
   chapters: (g, p, s) => [
@@ -28862,7 +29422,7 @@ const journal = {
     }
   ],
   settings: (g, p, s) => [
-    '游戏设置 · 3.11.0',
+    '游戏设置 · 3.12.0',
     g.saveError ? '保存失败' : '自动保存 · ' + g.record.slot + ' 号档',
     (u) => {
       vista(u, 16, u.y, 358, u.flex(87), s.region, { house: true, pic: g.leader });
@@ -28893,10 +29453,20 @@ const journal = {
         101
       );
       u.title('战斗速度', '旋律练习保持原速');
-      u.actions([1, 2, 3].map(n => [n + ' 倍', () => {
-        s.battlePace = n;
-        g.save();
-      }, n === s.battlePace ? 'green' : 'soft', '', 'pace-' + n]), 3, 42);
+      u.actions(
+        [1, 2, 3].map((n) => [
+          n + ' 倍',
+          () => {
+            s.battlePace = n;
+            g.save();
+          },
+          n === s.battlePace ? 'green' : 'soft',
+          '',
+          'pace-' + n
+        ]),
+        3,
+        42
+      );
       switchRow(u, '同行经验共享 · 50%', 'star', s.expShare, () => {
         s.expShare = !s.expShare;
         g.save();
@@ -28904,15 +29474,8 @@ const journal = {
       u.title('本机存档 · ' + g.record.slot + ' 号', s.wins + ' 胜 · ' + s.coins + ' 金币');
       u.actions(
         [
-          [
-            '备份当前进度',
-            () => backupCurrent(g),
-            'mint'
-          ],
-          [
-            '恢复本机备份',
-            () => previewBackup(g)
-          ],
+          ['备份当前进度', () => backupCurrent(g), 'mint'],
+          ['恢复本机备份', () => previewBackup(g)],
           [
             '复制存档',
             () =>
@@ -28946,7 +29509,11 @@ const journal = {
         ['胜利', s.wins],
         ['金币', s.coins]
       ]);
-      u.para(g.state.starterChosen ? '确认后，当前进度将替换本档的旧备份，再载入这份存档。' : '确认后将在当前档恢复这份进度。');
+      u.para(
+        g.state.starterChosen
+          ? '确认后，当前进度将替换本档的旧备份，再载入这份存档。'
+          : '确认后将在当前档恢复这份进度。'
+      );
       u.actions([
         ['恢复这份存档', () => replaceSave(g, s), 'green'],
         ['取消', () => g.back()]
@@ -28975,6 +29542,215 @@ const journal = {
 module.exports = {
   journal
 };
+
+},
+"ui/story-map.js": function(module, exports, require) {
+const { brush, palettes, noise } = require("core/book.js");
+const { begin, end, balloon, vista } = require("ui/vignettes.js");
+const { miniature } = require("ui/insignia.js");
+const { C, wash } = require("ui/postal.js");
+const { REGIONS, regionUnlocked, lockHint } = require("core/world.js");
+const { talesFor } = require("core/forage.js");
+
+// One stop per story step. A preview never advances a quest or spends an item.
+function itinerary(u, g, ch, step, region) {
+  const y = u.y - 12,
+    h = u.flex(195),
+    p = g.page;
+  const b = brush(u.c),
+    palette = palettes[region];
+  const t = g.state.calm ? 0 : u.now / 610;
+  const nodes = ch.steps.map((_, i) => [55 + (i * 280) / (ch.steps.length - 1), h * (i % 2 ? 0.53 : 0.78)]);
+  begin(u, 0, y, 390, h, 0);
+  u.rect(0, 0, 390, h, wash(u, 0, h, palette[5], palette[0], '#f7eaac'));
+  for (let j = 0; j < 40; j++) {
+    const x = noise(j, 4) * 390,
+      py = noise(j, 12) * h;
+    b.oval(x, py, 6 + 8 * noise(j, 9), 2, palette[1] + '90', -0.2);
+    if (j % 3 === 0) b.flower(x, py, 2.8, '#fff8be');
+  }
+  const river = [
+    [239, h * 0.23, 196, h * 0.39],
+    [148, h * 0.56, 203, h * 0.76],
+    [230, h * 0.96, 199, h + 20]
+  ];
+  for (const [w, col] of [
+    [47, '#ffedb4'],
+    [39, '#479fa8'],
+    [34, '#7ad6dd'],
+    [22, '#60c6d1']
+  ])
+    b.line(col, w, 216, -24, ...river);
+  for (const [x, r] of [
+    [195, 0.31],
+    [201, 0.35],
+    [180, 0.46],
+    [203, 0.84],
+    [213, 0.9]
+  ])
+    b.oval(x, h * r, 7, 1.6, '#c2f4ff');
+  for (const [x, py, size] of [
+    [9, 0.42, 2.1],
+    [39, 0.54, 2.3],
+    [78, 0.36, 1.4],
+    [342, 0.28, 1.1],
+    [382, 0.43, 2.6],
+    [290, 0.91, 2],
+    [386, 1, 3],
+    [151, 1.01, 2.4],
+    [111, 1, 1.7],
+    [3, 1, 2.3],
+    [259, 0.38, 1.7]
+  ]) {
+    b.at(x, h * py, size, b.tree, palette, noise(x, 2), x % 2 === 1);
+  }
+  b.at(98, h * 0.44, Math.min(2, h / 132), b.cottage, '#db6234', '信', true);
+  balloon(b, 315, h * 0.31 + Math.sin(t) * 2, Math.min(h / 165, 1.66));
+  const route = nodes.slice(1).map(([x, z], i) => [x - 56, z, x, z]);
+  for (const [w, color] of [
+    [21, '#ae7c46'],
+    [17, '#ffde98'],
+    [12, '#ffeec2']
+  ])
+    b.line(color, w, ...nodes[0], ...route);
+  for (let i = 0; i < 7; i++) {
+    const x = 159 + 8 * i,
+      f = (x - 148) / 94,
+      z = h * (0.53 + 0.25 * (1 - Math.pow(1 - f, 2.4)));
+    u.rect(x, z - 13, 8, 25, i % 2 ? '#b8773d' : '#e5a95d', 2, '#714d36', 1);
+    u.dot(x + 4, z - 9, 1.2, C.brown);
+  }
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const [x, z] = nodes[i],
+      [nx, nz] = nodes[i + 1];
+    for (let j = 1; j < 8; j++) {
+      const a = j / 8;
+      u.dot(
+        x * (1 - a) ** 2 + 2 * a * (1 - a) * (nx - 56) + a * a * nx,
+        z * (1 - a) ** 2 + nz * (2 * a - a * a),
+        2.3,
+        i < step.n ? C.teal : '#80542c'
+      );
+    }
+  }
+  nodes.forEach(([x, z], i) => {
+    const done = i < step.n,
+      here = i === step.n;
+    const r = here ? 22 : 17;
+    if (here) {
+      b.dot(x, z, r + 6 + Math.sin(t) * 2, '#ffe59d99');
+      b.at(x, z - 17 + Math.sin(t) * 2, 1.65, b.courier, '#256458');
+    }
+    b.dot(x, z + 2, r + 1, '#725737');
+    b.dot(x, z, r, done ? C.teal : here ? '#ffbc43' : '#ebe1c1', C.card, 3);
+    if (done) u.icon('check', x, z, C.card, 1.1);
+    else if (here) miniature(u, 'mail', x, z, 30);
+    else u.text(i + 1, x, z, 17, '#816740', true, 'center');
+    if (here) {
+      u.star(x + 19, z - 17, 7, '#fff7ce');
+      u.star(x - 21, z + 6, 4, '#fff7ce');
+    }
+    const entry = ch.steps[i];
+    u.hit(
+      'waypoint-' + i,
+      x - 33,
+      y + z - 33,
+      66,
+      66,
+      () => {
+        if (here) {
+          p.intro = !p.intro;
+          g.invalidate();
+        } else g.notify((done ? '已完成 · ' : '待开启 · ') + entry.title);
+      },
+      'key'
+    );
+  });
+  u.rect(12, 10, 219, 34, '#174440ed', 16);
+  u.text('第 ' + (step.chapterIndex + 1) + ' 章   ' + ch.title, 25, 27, 14, C.card, true, 'left', 191);
+  u.rect(291, 10, 87, 34, C.card, 16);
+  miniature(u, 'mail', 311, 27, 23);
+  u.text(p.intro ? '收起' : '读信', 347, 27, 14, C.ink, true, 'center');
+  u.hit(
+    'story-intro',
+    288,
+    y + 5,
+    95,
+    45,
+    () => {
+      p.intro = !p.intro;
+      g.invalidate();
+    },
+    'key'
+  );
+  end(u);
+  u.y = y + h + 8;
+  if (p.intro) u.para(ch.intro);
+}
+
+// Keep the regional summary visible. Open the individual discoveries on demand.
+function fieldAtlas(u, g, p, s) {
+  const selected = p.land ?? s.region;
+  let detailHeight = 0;
+  REGIONS.forEach((r, i) => {
+    if (r.city) return;
+    const list = talesFor(i),
+      open = regionUnlocked(s, i),
+      y = u.y;
+    const found = list.map((t, j) => s.post.discoveries.includes(t.id ?? i * 3 + j));
+    const expanded = i === selected;
+    if (y + 86 > u.min && y < u.max) {
+      u.rect(16, y, 358, 84, expanded ? '#fff0c5' : C.card, 14, expanded ? '#d59534' : C.line);
+      vista(u, 21, y + 5, 108, 74, i, { pic: r.boss, night: !open, radius: 11 });
+      u.text(r.name, 141, y + 20, 16, C.ink, true, 'left', 135);
+      u.text(
+        open ? (i === s.region ? '所在地' : '可前往') : '未开放',
+        352,
+        y + 20,
+        12,
+        open ? C.teal : C.dim,
+        true,
+        'right'
+      );
+      found.forEach((got, j) => u.star(150 + j * 22, y + 45, 9, got ? '#f09a29' : '#c9c3ac'));
+      u.text(found.filter(Boolean).length + ' / ' + list.length, 224, y + 45, 12, C.dim, true);
+      u.text(
+        open
+          ? (s.guardians.includes(i) ? '已击败守护者' : '未击败守护者') +
+              '  ·  补给' +
+              (s.claimedCaches.includes(i) ? '已领' : '未领')
+          : lockHint(s, i),
+        141,
+        y + 66,
+        12,
+        C.dim,
+        false,
+        'left',
+        204
+      );
+      u.text(expanded ? '−' : '+', 351, y + 47, 20, C.teal, true, 'center');
+      const offset = detailHeight;
+      u.hit('atlas-' + i, 16, y, 358, 84, () => {
+        p.land = expanded ? -1 : i;
+        p.scroll = Math.max(0, p.scroll - offset);
+        g.invalidate();
+      });
+    }
+    u.y += 92;
+    if (!expanded) return;
+    const start = u.y;
+    list.forEach((t, j) => {
+      u.dot(35, u.y + 13, 9, found[j] ? C.teal : '#d6c7a3');
+      if (found[j]) u.icon('check', 35, u.y + 13, C.card, 0.64);
+      u.text(t.title, 54, u.y + 13, 14, C.ink, true, 'left', 300);
+      u.y += 28;
+    });
+    if (open && i !== s.region) u.actions([['前往' + r.name, () => g.travel(i), 'green']]);
+    u.y += 7;
+    detailHeight = u.y - start;
+  });
+}
+module.exports = { itinerary, fieldAtlas };
 
 }};
   const cache = new Map();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#153e33">
 <link rel="icon" href="data:,">
-<title>森野纪行 3.7.0 · 守护者觉醒</title>
+<title>森野纪行 3.11.0 · 日晷与星羽</title>
 <style>
 :root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
@@ -18,6 +18,7 @@ button{margin:5px;padding:12px;border:1px solid #886844;border-radius:5px;backgr
 button:last-child{background:#b24531;color:#fff5d8}
 #find input{font:inherit;display:block;border:1px solid #b8ceb6;font-size:16px;color:#173e3e;border-radius:10px;width:min(57vw,240px);padding:12px;margin:15px auto}
 </style>
+<meta name="wildkeep-version" content="3.11.0">
 </head>
 <body>
 <main>
@@ -202,6 +203,8 @@ function start(screen, video = videoPlayer(wx)) {
               entry: 96,
               shop: 72,
               skills: 44,
+              hatched: !g.state.calm && now-g.page.start<1300 ? 24 : 0,
+              portal: g.state.calm ? 0 : 48,
               nursery: !g.state.calm && g.page.tab !== 'lines' ? 66 : 0,
               memory: g.state.calm ? 0 : 100,
               team: 135,
@@ -2129,6 +2132,18 @@ for (const s of SPECIES) {
   };
 }
 require("core/bloom.js").appendFamilies(SPECIES, EVOLUTIONS);
+// Keep the original 168 guide numbers stable, including the nursery families.
+SPECIES.push({
+  id:'sunmane', name:'流砂狮王', kind:'cat', rarity:'神兽', type:'ground', types:['ground','fire'],
+  color:'#ec9942', accent:'#ffe07a', hp:116, attack:30,
+  baseStats:{hp:116,attack:133,defense:112,specialAttack:84,specialDefense:93,speed:92},
+  description:'鬃毛里藏着十二枚日晷碎片。风暴迷住商队的眼睛时，它会踏亮一条横穿沙海的金路。'
+}, {
+  id:'starplume', name:'极夜星鸾', kind:'bird', rarity:'神兽', type:'ice', types:['ice','wind'],
+  color:'#5990d4', accent:'#84ffe4', hp:103, attack:30,
+  baseStats:{hp:103,attack:81,defense:87,specialAttack:133,specialDefense:108,speed:118},
+  description:'掠过冰湾时，长尾在天空写下三道极光。它记得每条邮船的灯号，总把落单的船领回家。'
+});
 const species = id => SPECIES.find(s => s.id === id);
 
 function typesOf(value) {
@@ -2219,6 +2234,8 @@ function initialState() {
     },
     claimedCaches: [],
     sunChartClaimed: false,
+    polarChartClaimed: false,
+    portalBuilt: false,
     guardians: [],
     trainerWins: {},
     riftClears: 0,
@@ -2235,7 +2252,7 @@ function initialState() {
       y: 12
     },
     steps: 0,
-    nursery: { hatched: [], egg: null },
+    nursery: { hatched: [], egg: null, orders: [], total: 0, records: [] },
     battlePace: 1,
     expShare: true,
     presets: [null, null, null],
@@ -2433,8 +2450,10 @@ const easternSpecies = families.map(([id, name, kind, type, second, color, accen
     ...(from ? {from, stage: 1} : {})};
 });
 
-const EAST_REGIONS = [9, 10, 11];
-module.exports = {easternSpecies, ascents, EAST_REGIONS};
+const SUN_ROUTE = [9, 10, 11];
+const POLAR_ROUTE = [12, 13];
+const EAST_REGIONS = [...SUN_ROUTE, ...POLAR_ROUTE];
+module.exports = {SUN_ROUTE, POLAR_ROUTE, easternSpecies, ascents, EAST_REGIONS};
 
 },
 "core/bloom.js": function(module, exports, require) {
@@ -2546,13 +2565,14 @@ module.exports = {appendFamilies, nests};
 "core/portraits.js": function(module, exports, require) {
 // Original woodland cutouts. One 100-unit square per character. Feet at 92.
 // Paint directly at screen resolution. Small map markers use the pixel atlas.
+const { relicPortrait } = require("core/relic-art.js");
 const colors = {
   mossfox: ['#75bea1','#caf199'], emberbun:['#ed7850','#ffd777'],
   tidepup:['#58bcca','#b5f1ea'], voltkit:['#7978af','#ffe394'],
   stormouse:['#59578d','#f2bc82']
 };
 
-function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null) {
+function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null, phase=0) {
   const k = s.kind;
   const forms=[null,['#40aeaa','#c9f6f5'],['#9880b6','#f7dfeb'],['#de954c','#ffe78c'],['#c8e3ee','#fcf6e4'],['#de7972','#fff1b5'],['#586aa7','#ffe49a']];
   const [fur, trim] = forms[coat] || colors[s.id] || [s.color,s.accent];
@@ -2602,6 +2622,11 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null) {
   function blossom(x,y,size) {
     for(let i=0;i<5;i++) oval(x+Math.cos(i*1.257)*size,y+Math.sin(i*1.257)*size,size*.8,size*.8,'#fffce3');
     oval(x,y,size*.65,size*.65,gold);
+  }
+  if (s.id === 'sunmane' || s.id === 'starplume') {
+    relicPortrait(c,s.id,{oval,shape,stroke,fur,trim,cream,ink},phase);
+    c.restore();
+    return;
   }
   const legendary = s.rarity==='神兽';
   if (legendary){
@@ -2967,6 +2992,123 @@ function portrait(c, s, x, y, w, h, mirror, coat=0, silhouette=null) {
 module.exports={portrait};
 
 },
+"core/relic-art.js": function(module, exports, require) {
+// The same drawing is used in the guide, the team and the awakening.
+// Motion is an optional phase in radians. Each wing pivots at the shoulder.
+function relicPortrait(c, id, paint, phase) {
+  const {oval, shape, stroke, fur, trim, cream, ink} = paint;
+  const lion = id === 'sunmane', gold = '#ffbd46', night = '#293663';
+  const sway = Math.sin(phase);
+  const sides = draw => {
+    for (const d of [-1,1]) {
+      c.save();
+      c.scale(d,1);
+      draw(d);
+      c.restore();
+    }
+  };
+  const gem = (x,y,r,color) => {
+    shape(color,1,x,y-r,[x+r*.7,y],[x,y+r],[x-r*.7,y]);
+    shape('#fffcea',0,x,y-r*.65,[x,y+.3*r],[x-.4*r,y]);
+  };
+  c.translate(50,0);
+  if (lion) {
+    // Tail, brass greaves and the twelve tapered facets of the sundial.
+    c.save();
+    c.translate(20,80);
+    c.rotate(.12*sway);
+    shape(fur,1.7,0,1,[19,8,19,-13],[24,-15],[26,12,0,7]);
+    shape('#c44a31',1.5,21,-9,[11,-19,20,-27],[20,-22],[28,-29],[31,-14,21,-9]);
+    shape(gold,0,21,-11,[17,-17,21,-20],[22,-17],[27,-23],[26,-15,21,-11]);
+    c.restore();
+    oval(0,71,23,19,fur,2);
+    sides(()=>{
+      oval(18,80,11,9,fur,1.8);
+      oval(13,81,8,11,cream,1.8);
+      shape(gold,1.2,4,76,[13,79],[21,75],[21,80],[13,84],[5,81]);
+      stroke(11,91,[11,88]); stroke(16,91,[16,88]);
+    });
+    c.save();
+    c.translate(0,43);
+    c.rotate(sway*.04);
+    for(let i=0;i<12;i++) {
+      c.rotate(Math.PI/6);
+      const tip=41+2*(i%2)+1.3*sway;
+      shape('#ad3b30',1.8,-12,-26,[-8,-36,0,-tip],[10,-34,12,-26],[0,-17]);
+      shape('#ff9840',0,-7,-29,[0,-tip+2],[6,-28],[0,-23]);
+      shape(trim,0,-3,-31,[0,-tip+2],[3,-31],[0,-28]);
+    }
+    c.restore();
+    oval(0,43,33,32,'#873438',1.7);
+    sides(()=>{
+      oval(22,25,9,9,gold,1.8);
+      oval(22,25,5,5,'#914134');
+      shape(trim,1.1,17,36,[32,33],[29,43],[35,46],[28,51],[32,58],[19,61]);
+    });
+    shape(fur,1.8,0,20,[-24,19,-25,42],[-32,60,0,64],[32,60,25,42],[24,19,0,20]);
+    oval(0,53,18,10,cream);
+    sides(()=>{
+      shape('#914134',0,7,42,[13,33,21,35],[16,41,7,42]);
+      stroke(19,53,[28,51]);stroke(20,56,[27,58]);
+      oval(21,49,3.6,1.6,'#ff7752');
+    });
+    shape('#853e30',1.1,-4,50,[0,48,4,50],[0,54]);
+    stroke(0,54,[-3,59,-7,55]); stroke(0,54,[3,59,7,55]);
+    shape(gold,1.4,-13,20,[-7,23],[0,13],[7,23],[13,20],[8,30],[0,37],[-8,30]);
+    gem(0,26,7,'#29b9b7');
+    shape(trim,1.4,-19,64,[0,71,19,64],[14,73],[0,78],[-14,73]);
+    gem(0,72,8,'#11baba');
+  } else {
+    // Two layers of flight feathers, followed by the long aurora streamers.
+    sides(d=>{
+      c.save();
+      c.translate(5,67);
+      c.rotate(.12*Math.sin(phase+.6*d));
+      shape('#5565ba',1.6,0,0,[32,2,34,24],[23,17,14,20],[3,20,0,0]);
+      shape(trim,0,4,4,[23,6,31,21],[15,10,12,17]);
+      gem(17,13,4,cream);
+      c.restore();
+      c.save();
+      c.translate(12,56);
+      c.rotate(sway*.29);
+      for(let i=0;i<5;i++){
+        c.rotate(.29);
+        const l=53-i*4;
+        shape(i%2?fur:night,1.7,-4,4,[0,-18,14,-l],[20,-l*.42,5,5]);
+        shape(i%2?cream:trim,0,3,-6,[8,-l*.62,14,-l+3],[12,-l*.42,3,-6]);
+      }
+      c.restore();
+      oval(8,81,6,4,gold,1.3);
+    });
+    oval(0,64,18,18,fur,1.8);
+    shape(cream,1.1,-16,54,[0,60,16,54],[13,73,0,80],[-13,73,-16,54]);
+    sides(()=>{
+      shape(trim,1.5,13,46,[25,39,30,26],[36,43,22,52]);
+      shape('#fafaff',1.5,9,54,[20,57,29,49],[21,66,0,63]);
+    });
+    shape(fur,1.8,0,17,[-23,20,-24,41],[-25,59,0,62],[25,59,24,41],[23,20,0,17]);
+    sides(()=>{
+      shape(cream,0,0,48,[11,33,23,38],[21,57,0,60]);
+      shape(night,0,5,41,[12,32,23,33],[17,37,5,41]);
+      shape(trim,1.4,0,28,[6,11,18,9],[13,26,0,30]);
+    });
+    shape('#7477c5',1.5,0,26,[-13,13,0,2],[13,13,0,26]);
+    shape(trim,0,0,23,[-7,12,0,5],[7,12,0,23]);
+    gem(0,29,8,cream);
+    shape(gold,1.3,-5,51,[0,47,5,51],[0,57]);
+    gem(0,67,7,'#5ecbdb');
+  }
+  sides(()=>{
+    const x=lion?12:11;
+    oval(x,45,3.8,5.2,ink);
+    oval(x,47,2.3,2.5,lion?'#ed902b':'#4270af');
+    oval(x-.8,43,1.6,1.8,'#fff');
+    oval(x+1,47.2,.85,.85,'#fff');
+  });
+}
+module.exports = { relicPortrait };
+
+},
 "core/book.js": function(module, exports, require) {
 const {lettering}=require("core/lettering.js");
 // Shared ink shapes for the atlas, the post garden and illustrated postcards.
@@ -2987,7 +3129,9 @@ const palettes = [
   ['#99bda4', '#64927b', '#426c67', '#284858', '#f0cf7d', '#55969e'],
   ['#ffdfaa', '#73cdb2', '#229694', '#22636d', '#ff837b', '#36baca'],
   ['#d49a70', '#bd654c', '#8e4845', '#503947', '#ffc855', '#f56433'],
-  ['#b4e0be', '#80c3a5', '#578ba3', '#4c517c', '#ffb3db', '#b2daf2']
+  ['#b4e0be', '#80c3a5', '#578ba3', '#4c517c', '#ffb3db', '#b2daf2'],
+  ['#f0c27a', '#e59a50', '#a15937', '#694159', '#ffef92', '#3eb2b2'],
+  ['#c6edf1', '#81c9dc', '#467699', '#364875', '#f9ffff', '#3887b2']
 ];
 function noise(x, y = 0) {
   const a = Math.sin(x * 125.71 + y * 71.34) * 43758.545;
@@ -3148,7 +3292,7 @@ function brush(c) {
     }
     line('#763c29', 1, -10, -17, [10, -17]);
   }
-  function gate(col = '#8061ac') {
+  function gate(col = '#8061ac', awakening) {
     oval(0, 0, 16, 4, '#2f485451');
     path(col, ink, 1, -10, 0, [-10, -24, 0, -23], [11, -23, 10, 0]);
     path('#4e5467', ink, 0.7, -7, 0, [-7, -20, 0, -19], [7, -19, 7, 0]);
@@ -3157,6 +3301,19 @@ function brush(c) {
     for (const d of [-1, 1]) line('#fce2a9', 2.4, d * 10, -2, [d * 10, -15]);
     path('#9aecdb', milk, 0.8, 0, -16, [3, -10], [0, -6], [-3, -10]);
     dot(0, -21, 2, '#ffd875', ink);
+    if (awakening === 'dial') {
+      dot(0,-21,8,'#ffc657',ink,1);
+      dot(0,-21,5,'#93432f');
+      for(let i=0;i<12;i++) {
+        const a=i*Math.PI/6;
+        dot(6.5*Math.cos(a),-21+6.5*Math.sin(a),.65,ink);
+      }
+      line('#fff3bb',1.3,0,-21,[3,-25]);
+    } else if (awakening === 'aurora') {
+      for(const d of [-1,1]) path('#92ffea',ink,.9,0,-18,[d*13,-27],[d*9,-18],[0,-15]);
+      path('#c2faff',ink,.9,0,-32,[5,-23],[0,-16],[-5,-23]);
+      dot(0,-23,2,'#507ac4');
+    }
   }
   function chest(open = false) {
     oval(0, 0, 9, 2, '#35483455');
@@ -4314,7 +4471,8 @@ const milestones = [
   [80, '百川来信', 'growthgem', 3],
   [121, '森野博物家', 'auroraball', 8],
   [136, '逐日博物家', 'growthgem', 6],
-  [SPECIES.length, '林灵培育家', 'auroraball', 10]
+  [168, '林灵培育家', 'auroraball', 10],
+  [170, '极光见证者', 'growthgem', 8]
 ];
 const members = (s) => s.party.concat(s.storage);
 const owned = (s) => new Set([...s.collection, ...members(s).map((c) => c.id)]);
@@ -4962,13 +5120,53 @@ REGIONS.push({
     moves: ['grassyterrain','forestfinale','skywrath','drainbloom'], glow: '#fff19d',
     inscription: '一对金色鹿角从云海升起。脚下的花苞一朵接一朵绽开，露出了朝向西方的路。'
   }
+}, {
+  name: '琥珀沙海', english: 'AMBER DUNES', icon: '◈', required: 33, level: 49,
+  field: {kind: 'weather', id: 'sand', label: '沙暴'},
+  description: '一条绿洲邮路绕过弯月沙丘。日影落到石柱脚下，沉睡的沙海摆钟便敲响第一声。',
+  grass: '#dca453', light: '#ffdb91', water: '#38b6ae',
+  spawn: {x:12,y:12}, camp: {x:10,y:9}, outpost: {x:53,y:28},
+  frontier: {x:54,y:8}, frontierName: '落金沙脊',
+  boss: 'dunependulum', bossLevel: 54, bossAt: {x:31,y:18},
+  cache: {x:7,y:5}, rewards: {sandgoggles:1, maxether:3},
+  pool: ['sandminute','wellring','spademole','pebbly','claycub','drumbeetle','furrowmole','rivetbear','springwell'],
+  ruin: {
+    name:'沉日晷台', at:{x:20,y:5}, id:'sunmane', level:64, awakening:'dial',
+    moves:['sandstorm','sig_sunmane','flamekick','rockfall'], glow:'#ffc052',
+    inscription:'石盘上十二道刻线围成一圈。第一缕光从正东升起，狮爪每次沿顺时针跨过三格。'
+  }
+}, {
+  name: '极光冰湾', english: 'AURORA INLET', icon: '❄', required: 36, level: 53,
+  field: {kind: 'weather', id: 'snow', label: '降雪'},
+  description: '碎冰围住了灯塔，星霜灵狐踏过一道道蓝冰桥。跟着它的尾光，能找到极夜里最后一班邮船。',
+  grass: '#9dd4db', light: '#d4f6ff', water: '#3879ad',
+  spawn: {x:12,y:12}, camp: {x:10,y:9}, outpost: {x:53,y:28},
+  frontier: {x:54,y:8}, frontierName: '星帆冰架',
+  boss: 'auroravixen', bossLevel: 58, bossAt: {x:34,y:6},
+  cache: {x:8,y:19}, rewards: {auroraball:4, fullrestore:3},
+  pool: ['frostfox','snowseal','snowpenguin','rimedrake','plumetail','rimekit','iceveilfox','auroraseal','cirruscrane'],
+  ruin: {
+    name:'长夜星塔', at:{x:20,y:19}, id:'starplume', level:68, awakening:'aurora',
+    moves:['snowscape','sig_starplume','skycyclone','airveil'], glow:'#82ffe9',
+    inscription:'灯塔循环点亮蓝、金、银三种灯。水面上的星鸾与真身上下相反，左右相同。'
+  }
 });
 exports.EAST_REGIONS = EAST_REGIONS;
 for (const nest of require("core/bloom.js").nests) REGIONS[nest.region].pool.push(nest.id);
 // The preceding chapter ends at the forest mailbox or the lake, before the next trip.
 const storyAccess = (s,i) => (i===1 && s.mainStory?.cursor>=8) || (i===2 && s.mainStory?.cursor>=12);
-const regionUnlocked = (state,index) => !!REGIONS[index] &&
+const needsPortal = (s, index) => EAST_REGIONS.includes(index) && !s.portalBuilt;
+const regionUnlocked = (state,index) => Number.isInteger(index) && !!REGIONS[index] && !needsPortal(state,index) &&
   (state.wins >= REGIONS[index].required || storyAccess(state,index));
+function lockHint(s, index) {
+  if (!Number.isInteger(index) || !REGIONS[index]) return '未知目的地';
+  if (regionUnlocked(s,index)) return '';
+  const wins = REGIONS[index].required - s.wins;
+  if (needsPortal(s,index)) return wins > 0 ? '建传送阵 · 还差 ' + wins + ' 胜' : '需在星辉主城建传送阵';
+  return '还差 ' + wins + ' 胜';
+}
+exports.needsPortal = needsPortal;
+exports.lockHint = lockHint;
 exports.storyAccess = storyAccess;
 
 function pickEncounter(regionIndex, rng = Math.random, lure = false) {
@@ -5110,6 +5308,16 @@ const layouts = {
     waters: [[3,4,6,10],[11,7,19,10],[24,3,30,5],[24,9,31,10],[16,14,26,17],[30,14,37,17]],
     grass: [[4,14,9,21],[13,2,20,3],[24,3,36,5],[25,9,35,10],[14,21,34,22]]
   },
+  12: {
+    paths: [[2,11,37,13],[6,5,8,12],[7,4,21,6],[19,5,21,22],[20,17,32,19],[30,12,32,18],[14,12,16,18]],
+    waters: [[3,14,10,20],[10,6,17,8],[23,14,28,16],[33,16,36,21]],
+    grass: [[4,7,5,10],[12,9,18,10],[11,14,13,20],[23,6,32,10],[23,20,30,22]]
+  },
+  13: {
+    paths: [[2,11,37,13],[7,12,9,20],[8,18,21,20],[19,5,21,22],[20,5,35,7],[33,6,35,12],[25,12,27,17]],
+    waters: [[3,3,8,8],[11,3,17,6],[11,14,17,17],[23,8,31,10],[28,14,36,21]],
+    grass: [[4,14,6,20],[12,8,18,10],[14,20,18,22],[22,14,24,21],[30,3,35,4]]
+  },
   11: {
     paths: [[2,11,37,13],[19,4,21,21],[6,18,20,20],[6,12,8,19],[20,6,35,8],[33,7,35,12],[20,15,30,17]],
     waters: [[3,3,8,8],[12,4,18,7],[22,2,29,5],[24,9,30,10],[9,15,17,17],[22,18,35,22]],
@@ -5139,7 +5347,7 @@ const layouts = {
 
 function terrain(x, y, regionIndex = 0) {
   const r = REGIONS[regionIndex] || REGIONS[0],
-    rock = [2, 3, 5, 7, 9, 10].includes(regionIndex),
+    rock = [2, 3, 5, 7, 9, 10, 12, 13].includes(regionIndex),
     block = rock ? 'rock' : 'tree';
   if (r.city) return cityTerrain(x, y);
   if (x < 1 || x >= WIDTH - 1 || y < 1 || y >= HEIGHT - 1) return block;
@@ -5283,6 +5491,7 @@ const CITY = {
     x: 29,
     y: 21
   },
+  nurseryAt: { x: 5, y: 31 },
   shopAt: {
     x: 15,
     y: 14
@@ -5308,6 +5517,9 @@ const CITY = {
   water: '#83b9bc'
 };
 const CITY_BUILDINGS = [{
+    name: '林灵饲育屋', kind: 'nursery', door: CITY.nurseryAt,
+    x: 2, y: 25, w: 7, h: 6, color: '#edc796', roof: '#d48241'
+  }, {
     name: '星辉商店',
     x: 10,
     y: 6,
@@ -5616,6 +5828,9 @@ function cityInteraction(x, y) {
     kind: building.kind,
     target: building.door
   };
+  if (x === CITY.nurseryAt.x && y === CITY.nurseryAt.y) return {
+    kind: 'nursery', target: CITY.nurseryAt
+  };
   if (x === CITY.researchAt.x && y === CITY.researchAt.y) return {
     kind: 'research',
     target: CITY.researchAt
@@ -5672,6 +5887,8 @@ const {
   environmentBlocksStatus,
   creatureEnvironmentEffects
 } = require("core/arena.js");
+
+const held = require("core/held-effects.js");
 
 const MAX_BUFF_STAGES = 6;
 const BUFF_PERCENT_PER_STAGE = 10;
@@ -6867,6 +7084,8 @@ const LEARNSETS = {
   dripfrog: [[1,'tackle'],[3,'waterpulse'],[5,'charge'],[7,'spark'],[10,'tideslam'],[14,'thunderbolt'],[20,'tsunami']],
   brinepup: [[1,'tackle'],[3,'waterpulse'],[5,'tailwind'],[7,'gust'],[10,'tideslam'],[14,'airslice'],[20,'tsunami']],
   pinkreef: [[1,'tackle'],[3,'pebble'],[5,'harden'],[7,'waterpulse'],[10,'rockslam'],[14,'tideslam'],[20,'earthshatter']],
+  sunmane: [[1,'tackle'],[3,'mudshot'],[5,'harden'],[10,'earthstep'],[14,'flamekick'],[20,'rockfall'],[40,'sig_sunmane']],
+  starplume: [[1,'tackle'],[3,'frostchip'],[5,'gust'],[10,'airveil'],[14,'icelance'],[20,'blizzard'],[40,'sig_starplume']],
   moonsail: [[1,'tackle'],[3,'waterpulse'],[5,'bellwish'],[7,'fairydust'],[10,'whirlpool'],[14,'petalchime'],[20,'tsunami']],
   cindercat: [[1,'tackle'],[3,'ember'],[5,'nightfocus'],[7,'shadeclaw'],[10,'flameclaw'],[14,'shadowfang'],[20,'eruption']],
   orebeetle: [[1,'tackle'],[3,'steelclaw'],[5,'harden'],[7,'ember'],[10,'rivetbash'],[14,'flamekick'],[20,'eruption']],
@@ -7586,6 +7805,7 @@ Object.assign(lateUtility, {
 });
 Object.assign(lateUtility, {
   apricotbun: 'photosynthesis', wickchick: 'warmrest', dripfrog: 'spring',
+  sunmane:'warmrest', starplume:'snowrest',
   brinepup: 'spring', pinkreef: 'plateup', moonsail: 'moonrest',
   cindercat: 'warmrest', orebeetle: 'plateup', calderawyrm: 'warmrest',
   plumetail: 'snowrest', mistbud: 'photosynthesis', sunhart: 'photosynthesis'
@@ -7883,6 +8103,8 @@ for (const [id, coverage] of Object.entries(COVERAGE_LEARNSETS)) {
   entries.sort((a, b) => a[0] - b[0]);
 }
 const SIGNATURES = {
+  sunmane: ['日轮崩砂', 1.55, {grantShield:1}],
+  starplume: ['星羽双鸣', .83, {hits:2}],
   surfkeeper: ['潮哨', 1.5, {grantShield: 1}],
   reefwarden: ['礁浪', .82, {hits: 2}],
   kilnlynx: ['焰爪', 1.55, {inflict: 'burn', chance: .4}],
@@ -8091,7 +8313,7 @@ for (const [id, [name, power, extra]] of Object.entries(SIGNATURES)) {
 // Classify by how a move hits, independently of its elemental type.
 const physicalMoves = new Set([
   ...bloomMoves.filter(row => row[6]).map(([id]) => 'sig_' + id),
-  'sig_reefwarden', 'sig_kilnlynx', 'sig_forgehorn',
+  'sig_sunmane', 'sig_reefwarden', 'sig_kilnlynx', 'sig_forgehorn',
   'sig_furrowmole',
   'earthstep',
   'crustbump',
@@ -8133,6 +8355,8 @@ agileFamilies.add('wickchick');
 defensiveFamilies.add('dripfrog');
 agileFamilies.add('brinepup');
 agileFamilies.add('plumetail');
+agileFamilies.add('starplume');
+intimidatingFamilies.add('sunmane');
 agileFamilies.add('cindercat');
 defensiveFamilies.add('pinkreef');
 defensiveFamilies.add('orebeetle');
@@ -8196,6 +8420,8 @@ for (const [id, entries] of Object.entries(ENVIRONMENT_LEARNSETS)) {
 // Broader family-specific choices, without changing any existing learning level.
 const expandedLevels = [9, 15, 19, 23, 27, 31, 38, 44, 50];
 const expandedChoices = {
+  sunmane: ['quickstrike','stoneguard','scorch','scaleguard','earthshatter','flameclaw','steelclaw','dragonfang','eruption'],
+  starplume: ['quickstrike','airslice','tailwind','icearmor','astralray','mindfocus','glacier','tempest','skycyclone'],
   apricotbun: ['quickstrike','mindfocus','petalchime','spores','tailwind','silkveil','astralray','dreamheal','moonchorus'],
   wickchick: ['quickstrike','scorch','twingust','flamekick','airveil','scaleguard','tempest','mindfocus','skycyclone'],
   dripfrog: ['harden','bubbleveil','twinflash','whirlpool','staticfield','icearmor','thunderstorm','mindfocus','skywrath'],
@@ -8490,7 +8716,7 @@ function learnset(c) {
   const entries = LEARNSETS[s.id].map(([level, id]) => ({
     level,
     id,
-    signature: false
+    signature: !!MOVES[id]?.signature
   }));
   for (const form of ancestors) {
     entries.push({
@@ -8572,6 +8798,7 @@ function equipMove(c, id, slot = null) {
   return true;
 }
 const createCombatant = () => ({
+  heldUsed: false,
   uses: {},
   shield: 0,
   boost: 0,
@@ -8740,10 +8967,9 @@ function performMove(attacker, defender, moveId, a, d, rng = Math.random, arena 
     for (let n = 0; n < (move.hits || 1) && defender.hp > 0; n++) {
       let dealt = Math.min(defender.hp, damage(attacker, defender, power * factor * (shield ? .5 : 1), rng, move.type,
         move.category));
-      if (defender.heldItem === 'steadyribbon' && defender.hp === maxHP(defender) && dealt === defender.hp) {
+      if (held.saves(held.ready(defender, d), defender.hp, maxHP(defender), dealt)) {
         dealt = defender.hp - 1;
-        delete defender.heldItem;
-        result.events.push('不屈缎带碎裂，保住了最后 1 点生命！');
+        result.events.push(held.activate(d));
       }
       defender.hp -= dealt;
       result.damage += dealt;
@@ -8814,11 +9040,10 @@ function tickRound(c, actor, arena = null) {
     actor.regenTurns--;
     events.push(`生息恢复了 ${healed} 点生命，还剩 ${actor.regenTurns} 次。`);
   }
-  if (c.heldItem === 'springberry' && c.hp > 0 && c.hp * 2 <= maxHP(c)) {
-    const healed = Math.min(maxHP(c) - c.hp, Math.max(1, Math.round(maxHP(c) / 4)));
-    c.hp += healed;
-    delete c.heldItem;
-    events.push(`吃下甘泉果，恢复了 ${healed} 点生命。`);
+  const restored = held.recovery(held.ready(c, actor), c.hp, maxHP(c));
+  if (restored) {
+    c.hp += restored;
+    events.push(held.activate(actor, restored));
   }
   actor.protectCooldown = !!actor.protected;
   actor.protected = false;
@@ -9104,6 +9329,34 @@ exports.environmentDuration = environmentDuration;
 exports.environmentPower = environmentPower;
 exports.setEnvironment = setEnvironment;
 exports.tickEnvironment = tickEnvironment;
+
+},
+"core/held-effects.js": function(module, exports, require) {
+// These items stay equipped. Only the combatant, recreated at battle start,
+// remembers a trigger. Pure checks are also used by the card preview.
+function limited(id) {
+  return id === 'springberry' || id === 'steadyribbon';
+}
+
+function ready(c, actor) {
+  return limited(c.heldItem) && !actor.heldUsed ? c.heldItem : null;
+}
+
+function saves(item, hp, max, damage) {
+  return item === 'steadyribbon' && hp === max && damage >= hp;
+}
+
+function recovery(item, hp, max) {
+  return item === 'springberry' && hp > 0 && hp * 2 <= max ? Math.max(1, Math.round(max / 4)) : 0;
+}
+
+function activate(actor, healed = 0) {
+  actor.heldUsed = true;
+  return healed ? '甘泉果恢复了 ' + healed + ' 点生命，本场已触发。'
+    : '不屈缎带挡下致命一击，保留 1 点生命，本场已触发。';
+}
+
+module.exports = { limited, ready, saves, recovery, activate };
 
 },
 "core/bloom-moves.js": function(module, exports, require) {
@@ -9458,7 +9711,7 @@ Object.assign(ITEMS, {
     group: '携带',
     price: 45,
     held: true,
-    description: '回合末若仍能战斗且生命不高于一半，自动吃下，回复最大生命的 1/4。'
+    description: '回合末存活且生命不高于一半时，回复最大生命的 1/4。每场一次，不消耗。'
   },
   swiftlace: {
     name: '轻羽鞋带',
@@ -9498,7 +9751,7 @@ Object.assign(ITEMS, {
     group: '携带',
     price: 110,
     held: true,
-    description: '满生命时受到足以击倒自己的单次直接伤害，消耗缎带，保留 1 点生命。连击的后续打击仍会命中。'
+    description: '满生命时遭遇致命直接攻击，保留 1 点生命。每场一次，不消耗。连击的后续打击仍会命中。'
   },
   aimlens: {
     name: '鹰眼镜片',
@@ -9937,6 +10190,17 @@ FIELD_STOPS[11] = {
   line: '想在清晨看虹桥，就带雾盏苞一起旅行吧。到了 50 级，它会长成虹光花使，让露水在风里开花。'
 };
 
+FIELD_STOPS[12] = {
+  merchant: '绿洲行商', stall: {x:15,y:13}, stock: ['ppnectar','sandgoggles','sandvial','ultraball','fullpotion','revive'],
+  visitor: '测影人阿晷', at: {x:15,y:17}, gift: 'sandgoggles',
+  line: '沙暴里，岩系和地面系伙伴不怕飞沙。把这副护目镜交给其他伙伴，迎风也能稳稳前进。'
+};
+FIELD_STOPS[13] = {
+  merchant: '雪港船商', stall: {x:15,y:13}, stock: ['ppnectar','frostprism','auroraball','fullrestore','revive','ether'],
+  visitor: '守灯人星澈', at: {x:26,y:16}, gift: 'frostprism',
+  line: '雪天里冰系伙伴攻守都更强。想破开冰湾的防线，可以用晴天改变天气。'
+};
+
 function fieldContact(region, x, y, hitbox = false) {
   const stop = FIELD_STOPS[region];
   if (!stop) return null;
@@ -9962,7 +10226,7 @@ const {
   addItem, ITEMS
 } = require("core/items.js");
 const { MOVES } = require("core/moves.js");
-const { EAST_REGIONS } = require("core/sunrise.js");
+const { SUN_ROUTE, POLAR_ROUTE, EAST_REGIONS } = require("core/sunrise.js");
 
 function entrant(id, name, title, level, partners, coins) {
   const team = partners.map((partner, i) => ({
@@ -10113,9 +10377,29 @@ const GYMS = [{
       {id: 'cirruscrane', moves: ['sig_cirruscrane','glacier','psypulse','agility']},
       {id: 'halobloom', moves: ['grassyterrain','sig_halobloom','forestfinale','venomshot']}
     ], 900)
+  },
+  {
+    region: 12, at: {x:25,y:12}, name: '沙漏驿站', badge: '日晷邮戳', icon: '◈', color: '#ab562d',
+    hint: '沙暴会磨损队伍。携带风沙护目镜，用水或草系招式压制沙海摆钟。',
+    leader: entrant('dunegym','砾川','沙漏站长',56,[
+      {id:'furrowmole',moves:['sandstorm','earthstep','rockfall','protect']},
+      'springwell','kilnbear',
+      {id:'dunependulum',moves:['sig_dunependulum','earthshatter','rockslam','irondefense']}
+    ],1020)
+  },
+  {
+    region: 13, at: {x:24,y:12}, name: '极光驿站', badge: '长夜邮戳', icon: '❄', color: '#406b9c',
+    hint: '降雪会强化冰系招式和防御。用晴天驱散积雪，给火系伙伴创造机会。',
+    leader: entrant('polargym','凌汐','极光站长',60,[
+      {id:'auroraseal',moves:['snowscape','sig_auroraseal','icelance','protect']},
+      'rimedrake','polaremperor',
+      {id:'auroravixen',moves:['sig_auroravixen','glacier','shadowfang','mindfocus']}
+    ],1150)
   }
 ];
 const EAST_GYMS = GYMS.filter(g => EAST_REGIONS.includes(g.region));
+const SUN_GYMS = EAST_GYMS.filter(g => SUN_ROUTE.includes(g.region));
+const POLAR_GYMS = EAST_GYMS.filter(g => POLAR_ROUTE.includes(g.region));
 const HOME_GYMS = GYMS.filter(g => !EAST_GYMS.includes(g));
 // Regions are stable across saves. The order of the stamp album is historical.
 // Each row gives the practice level and team, master level and reinforcements, and two lessons.
@@ -10130,7 +10414,9 @@ const TRAINING = {
   8: [29, ['wickwader', 'veilray'], 55, ['wickwader', 'dreamoracle'], 'coldflame', 'dreamripple'],
   9: [32, ['brinepup', 'pinkreef'], 60, ['anchorcrab', 'moonsail'], 'whirlpool', 'tsunami'],
   10: [36, ['cindercat', 'orebeetle'], 66, ['emberdrake', 'calderawyrm'], 'sunnyday', 'flamekick'],
-  11: [40, ['plumetail', 'mistbud'], 72, ['skywyrm', 'sunhart'], 'tailwind', 'grassyterrain']
+  11: [40, ['plumetail', 'mistbud'], 72, ['skywyrm', 'sunhart'], 'tailwind', 'grassyterrain'],
+  12: [44, ['sandminute','wellring'], 76, ['terracepeak','anvilhorn'], 'rockfall', 'earthshatter'],
+  13: [48, ['frostfox','snowseal'], 80, ['cirruscrane','frostsail'], 'icearmor', 'glacier']
 };
 for (const gym of GYMS) {
   const [level, team, high, reinforcements, cacheMove, badgeMove] = TRAINING[gym.region];
@@ -10231,9 +10517,12 @@ function rewardVenueVictory(state, b) {
       if (complete(HOME_GYMS)) {
         items.ppnectar = FULL_SET_NECTAR;
         notice += '集齐本土八站邮戳，获得灵泉露 ×' + FULL_SET_NECTAR + '！';
-      } else if (complete(EAST_GYMS)) {
+      } else if (complete(SUN_GYMS)) {
         items.auroraball = 3;
         notice += '集齐逐日三站邮戳，获得极光笛 ×3！';
+      } else if (complete(POLAR_GYMS)) {
+        items.maxrevive = 2;
+        notice += '集齐沙海与冰湾邮戳，获得' + ITEMS.maxrevive.name + ' ×2！';
       }
     }
   } else if (progress.round === LEAGUE_ROUNDS.length - 1) {
@@ -10744,7 +11033,8 @@ module.exports = {
 "core/nursery.js": function(module, exports, require) {
 const { nests } = require("core/bloom.js");
 const { SPECIES, species, evolutionOptions, registerCollection, makeCreature } = require("core/engine.js");
-const { syncMoves } = require("core/moves.js");
+const shop = require("core/egg-shop.js");
+const { syncMoves, availableMoves } = require("core/moves.js");
 const post = require("core/post.js");
 const catalog = require("core/catalog.js");
 
@@ -10800,6 +11090,18 @@ function pairInfo(s) {
   };
 }
 
+function canBreed(c) {
+  return c && species(c.id).rarity !== '神兽';
+}
+
+function inheritance(pair) {
+  const {first, second, baby} = pair;
+  if (!first || !second) return {};
+  const natural = availableMoves({id:baby.id,level:5});
+  const move = (second.taughtMoves || []).find(id => !natural.includes(id));
+  return {move, chance: first.mail.coat || second.mail.coat ? 20 : 5};
+}
+
 function setParents(s, first, second) {
   const n = s.nursery;
   if (!unlocked(s) || n.pair?.started != null || (first !== null && first === second)) return false;
@@ -10816,7 +11118,7 @@ function setParents(s, first, second) {
 
 function startPair(s) {
   const { first, second, active } = pairInfo(s);
-  if (!unlocked(s) || active || !first || !second || first === second) return false;
+  if (!unlocked(s) || active || !canBreed(first) || !canBreed(second) || first === second) return false;
   s.nursery.pair.started = s.steps;
   return true;
 }
@@ -10836,6 +11138,11 @@ function normalize(s) {
   if (egg && nestFor(egg.id) && !hatched.includes(egg.id) && validStart(s, egg.started)) {
     s.nursery.egg = { id: egg.id, started: egg.started };
   }
+  shop.normalize(s,old);
+  s.nursery.records = (Array.isArray(old.records) ? old.records : []).filter(r =>
+    species(r?.id) && Number.isSafeInteger(r.uid) && ['赠蛋','配对','商店'].includes(r.source) &&
+    (r.source !== '配对' ? !r.parents : (Array.isArray(r.parents) && r.parents.length === 2 && r.parents.every(Number.isSafeInteger)))
+  ).slice(0,30);
   const pair = old.pair;
   if (!Array.isArray(pair?.parents) || pair.parents.length !== 2) return;
   if (pair.started !== null && (!validStart(s, pair.started) || !pair.parents.every(Boolean))) return;
@@ -10855,12 +11162,20 @@ function elapsed(s, nest) {
 
 const progress = s => elapsed(s, s.nursery.egg);
 const pairProgress = s => elapsed(s, s.nursery.pair);
-const ready = s => progress(s) === HATCH_STEPS || pairProgress(s) === HATCH_STEPS;
+const ready = s => s.nursery.orders.some(e => !shop.left(s,e)) || progress(s) === HATCH_STEPS || pairProgress(s) === HATCH_STEPS;
 
-function newborn(s, id, trait) {
+function newborn(s, id, source, trait, coat = 0, parents, move) {
   const c = makeCreature(id, 5);
   syncMoves(c);
-  post.register(s, c);
+  post.register(s, c, coat);
+  if (move) {
+    c.taughtMoves = [move];
+    c.moves = [move,...c.moves].slice(0,4);
+  }
+  const n = s.nursery;
+  n.total++;
+  n.records.unshift({id,uid:c.mail.uid,source,parents});
+  if (n.records.length > 30) n.records.pop();
   if (trait != null) c.mail.trait = trait;
   (s.party.length < 6 ? s.party : s.storage).push(c);
   registerCollection(s, c.id);
@@ -10872,17 +11187,26 @@ function hatch(s) {
   const { egg, hatched } = s.nursery;
   if (!s.starterChosen || !egg || !nestFor(egg.id) || hatched.includes(egg.id) ||
       progress(s) < HATCH_STEPS) return null;
-  const c = newborn(s, egg.id);
+  const c = newborn(s, egg.id, '赠蛋');
   hatched.push(c.id);
   s.nursery.egg = null;
   return c;
 }
 
-function hatchPair(s) {
+function hatchOrder(s, egg) {
+  const index = s.nursery.orders.indexOf(egg);
+  if (!s.starterChosen || index < 0 || shop.left(s,egg)) return null;
+  s.nursery.orders.splice(index,1);
+  return newborn(s,egg.id,'商店',null,egg.coat);
+}
+
+function hatchPair(s, rng = Math.random) {
   if (!unlocked(s) || pairProgress(s) < HATCH_STEPS) return null;
   const { first, second, baby, trait } = pairInfo(s);
   if (!first || !second || first === second) return null;
-  const c = newborn(s, baby.id, trait);
+  const {move, chance} = inheritance({first,second,baby});
+  const coat = rng()*100 < chance ? 1 + Math.floor(rng()*6) : 0;
+  const c = newborn(s, baby.id, '配对', trait, coat, [...s.nursery.pair.parents], move);
   // Keep the choices for the next egg, but never carry over extra steps.
   s.nursery.pair.started = null;
   return c;
@@ -10890,8 +11214,89 @@ function hatchPair(s) {
 
 module.exports = {
   nests, nestFor, lines, lineFor, normalize, HATCH_STEPS, incubate, progress, hatch, ready,
-  claimed, unlocked, baseForm, pairInfo, setParents, startPair, cancelPair, pairProgress, hatchPair
+  claimed, unlocked, baseForm, pairInfo, setParents, startPair, cancelPair, pairProgress, hatchPair, canBreed, inheritance, hatchOrder
 };
+
+},
+"core/egg-shop.js": function(module, exports, require) {
+const { SPECIES, TYPES, typesOf } = require("core/engine.js");
+
+// Attribute is a separate selector. Both elements of a dual-type hatchling count once.
+const grades = [
+  { name: '普通', price: 100, steps: 20, rare: 0, coat: 0, level: 1, color: '#efd49f' },
+  { name: '精选', price: 300, steps: 40, rare: 25, coat: 5, level: 1, color: '#99da97' },
+  { name: '优质', price: 500, steps: 60, rare: 50, coat: 10, level: 2, color: '#8fd8ed' },
+  { name: '稀有', price: 1000, steps: 100, rare: 100, coat: 15, level: 3, color: '#d8b5ec' },
+  { name: '神秘', price: 2000, steps: 150, rare: 100, coat: 100, level: 5, color: '#ffbd4e' }
+];
+const milestones = [0, 1, 3, 6, 10];
+const level = s => milestones.filter(n => s.nursery.total >= n).length;
+const capacity = s => 1 + Number(level(s) >= 2) + Number(level(s) >= 4);
+const types = ['all', ...Object.keys(TYPES)];
+const stock = SPECIES.filter(sp => !sp.from && ['常见','稀有'].includes(sp.rarity));
+const pools = new Map();
+function offer(rank, type) {
+  if (!Number.isInteger(rank) || !grades[rank] || !types.includes(type)) return null;
+  const key = rank + '-' + type;
+  if (pools.has(key)) return pools.get(key);
+  const grade = grades[rank];
+  const pool = stock.filter(sp => type === 'all' || typesOf(sp).includes(type));
+  const common = pool.filter(sp => sp.rarity === '常见');
+  const rare = pool.filter(sp => sp.rarity === '稀有');
+  // Don't sell a guaranteed rare hatch at the mixed-grade price.
+  const choices = [];
+  for (const [list, chance] of [[common,100-grade.rare],[rare,grade.rare]]) {
+    if (!chance) continue;
+    if (!list.length) return null;
+    for (const sp of list) choices.push({id:sp.id, chance:chance/list.length});
+  }
+  const item = {rank, type, grade, choices};
+  pools.set(key,item);
+  return item;
+}
+function blocked(s, rank, type) {
+  if (!offer(rank,type)) return '该组合无货';
+  if (level(s) < grades[rank].level) return '饲育屋 Lv.' + grades[rank].level + ' 开放';
+  if (s.nursery.orders.length >= capacity(s)) return '孵化槽已满';
+  if (s.coins < grades[rank].price) return '还差 ' + (grades[rank].price - s.coins) + ' 金币';
+  return '';
+}
+function buy(s, rank, type, rng = Math.random) {
+  if (!s.starterChosen || blocked(s,rank,type)) return false;
+  const {grade,choices} = offer(rank,type);
+  let roll = rng()*100;
+  const chosen = choices.find(c => (roll-=c.chance) < 0) || choices[choices.length-1];
+  const coat = rng()*100 < grade.coat ? 1 + Math.floor(rng()*6) : 0;
+  // Roll only once, at checkout. Loading, warming or opening a nest never rerolls it.
+  s.nursery.orders.push({rank,type,id:chosen.id,coat,started:s.steps,boost:0});
+  s.coins -= grade.price;
+  return true;
+}
+function left(s, egg) {
+  return Math.max(0, grades[egg.rank].steps - (s.steps - egg.started) - egg.boost);
+}
+function warm(s, egg) {
+  if (!s.nursery.orders.includes(egg) || !left(s,egg) || egg.boost || s.post.wood < 2) return false;
+  s.post.wood -= 2;
+  egg.boost = Math.min(10,left(s,egg));
+  return true;
+}
+function normalize(s,old) {
+  const n = s.nursery;
+  n.total = Math.max(n.hatched.length,Number.isSafeInteger(old.total) ? old.total : 0);
+  n.orders = [];
+  for (const egg of Array.isArray(old.orders) ? old.orders : []) {
+    const item = offer(egg?.rank, egg?.type);
+    if (!item || !item.choices.some(c => c.id === egg.id) ||
+        !Number.isSafeInteger(egg.started) || egg.started < 0 || egg.started > s.steps ||
+        !Number.isInteger(egg.coat) || egg.coat < 0 || egg.coat > 6 ||
+        !Number.isInteger(egg.boost) || egg.boost < 0 || egg.boost > 10) continue;
+    const {rank,type,id,coat,started,boost} = egg;
+    n.orders.push({rank,type,id,coat,started,boost});
+    if (n.orders.length >= capacity(s)) break;
+  }
+}
+module.exports = {grades, types, milestones, level, capacity, offer, blocked, buy, left, warm, normalize};
 
 },
 "ui/postal.js": function(module, exports, require) {
@@ -12100,11 +12505,18 @@ function vista(u, x, y, w, h, r = 0, opts = {}) {
   const c = u.c,
     b = brush(c),
     p = palettes[r] || palettes[0],
-    night = opts.night || r === 4 || r === 5;
+    night = opts.night || r === 4 || r === 5 || r === 13;
   const sky = c.createLinearGradient(0, 0, 0, h * 0.78);
-  sky.addColorStop(0, night ? '#26375f' : r === 10 ? '#873448' : r === 11 ? '#947fce' : r === 2 ? '#e98969' : '#67bcce');
-  sky.addColorStop(1, night ? '#af9ac3' : r === 2 ? '#ffe39f' : '#fff2b8');
+  sky.addColorStop(0, r === 13 ? '#102356' : r === 12 ? '#cf6546' : night ? '#26375f' : r === 10 ? '#873448' : r === 11 ? '#947fce' : r === 2 ? '#e98969' : '#67bcce');
+  sky.addColorStop(1, r === 13 ? '#46c6c4' : night ? '#af9ac3' : r === 2 ? '#ffe39f' : '#fff2b8');
   u.rect(0, 0, w, h, sky);
+  if (r === 13) {
+    for (let i=0;i<=65;i++) {
+      const x=i*w/65, wave=h*(.21+.1*Math.sin(i*.13));
+      b.line('#79ffe289',w/64,x,wave,[x+w*.09,wave-h*(.1+noise(i,3)*.22)]);
+      b.line('#e3a6ff9e',h*.018,x,wave,[x+w/65,wave]);
+    }
+  }
   b.dot(w * 0.7, h * 0.28, h * 0.2, '#fffadc38');
   b.dot(w * 0.7, h * 0.28, h * 0.13, night ? '#ffefa5' : '#fff8c1');
   for (let i = 0; i < 12; i++) {
@@ -12119,7 +12531,7 @@ function vista(u, x, y, w, h, r = 0, opts = {}) {
       const a = w * (i * 0.23 + j * 0.11),
         peak = base - h * (0.15 + noise(i, 2 * r + j) * 0.35);
       b.path(j ? p[2] : p[1], null, 0, a - w * 0.28, base, [a, peak], [a + w * 0.28, base]);
-      if (r === 7 || r === 3 || r === 2)
+      if (r === 7 || r === 3 || r === 2 || r === 13)
         b.path(
           r === 2 ? '#f7b672' : '#fffeebcc',
           null,
@@ -12147,7 +12559,16 @@ function vista(u, x, y, w, h, r = 0, opts = {}) {
     for (let j = 0; j < 5; j++) {
       const x = side ? w - w * j * 0.045 : w * j * 0.045,
         y = h * (0.74 + 0.08 * noise(j, r + side));
-      if (r === 9) {
+      if (r === 12) {
+        const height=k*(8+noise(j,side+8)*17);
+        b.line('#347765',4*k,x,y,[x,y-height]);
+        b.line('#398069',2*k,x-4*k,y-height*.75,[x-4*k,y-height*.4],[x+4*k,y-height*.4],[x+4*k,y-height*.68]);
+        b.flower(x,y-height,2*k,'#ff9068');
+      } else if (r === 13) {
+        const peak=y-k*(13+noise(j,side)*24);
+        b.path('#6cbfdb','#42799a',k,x-6*k,y,[x-5*k,peak+9*k],[x,peak],[x+6*k,y]);
+        b.path('#e6ffff',null,0,x-5*k,peak+9*k,[x,peak],[x-2*k,y]);
+      } else if (r === 9) {
         const a = k * (3.2 + noise(j, side) * 4);
         b.line('#ff8172', a*.55, x, y, [x, y - 3*a]);
         b.line('#ffac91', a*.58, x - a, y - 2.2*a, [x - a, y, x + a, y - 1.7*a], [x + a, y - 2.6*a]);
@@ -12159,7 +12580,7 @@ function vista(u, x, y, w, h, r = 0, opts = {}) {
       else b.at(x, y, k * (1.2 + noise(j, side) * 1.75), b.tree, p, noise(j, 3), r === 7 || j % 3 === 0);
     }
   }
-  if (h > 235) {
+  if (h > 235 && r!==12 && r!==13) {
     const grassY = h * 0.81;
     for (const d of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
@@ -12245,6 +12666,7 @@ function place(u, x, y, k, which, region = 0, pic = null) {
       const [roof, sign] = {
         center: ['#c45d4d', '医'],
         shop: ['#387a85', '商'],
+        nursery: ['#d48241', '育'],
         research: ['#905d9a', '研'],
         clear: ['#6185ad', '泉'],
         outpost: ['#b85535', '营']
@@ -12942,13 +13364,15 @@ module.exports = { videoPlayer, offer, watch, remaining, quota };
 },
 "adventure.js": function(module, exports, require) {
 const { HATCH_STEPS } = require("core/nursery.js");
+const portal = require("core/portal.js");
+const eggShop = require("core/egg-shop.js");
 const catalog=require("core/catalog.js");
 const { checkpoint } = require("core/invite-save.js");
 const forage=require("core/forage.js");
 const post=require("core/post.js");
 const {
   species,
-  STARTERS,
+  STARTERS, CITY_REGION,
   chooseStarter,
   maxHP,
   registerCollection,
@@ -12972,7 +13396,7 @@ const {
   REGIONS,
   terrain,
   nearestGrassPath,
-  regionUnlocked,
+  regionUnlocked, lockHint, EAST_REGIONS,
   ruinAt
 } = require("core/world.js");
 const {
@@ -13028,6 +13452,7 @@ const destinations = {
   center: CITY.centerAt,
   clear: CITY.centerAt,
   shop: CITY.shopAt,
+  nursery: CITY.nurseryAt,
   rift: CITY.riftAt,
   research: CITY.researchAt,
   doubles: CITY.arenaAt,
@@ -13126,6 +13551,7 @@ class Adventure {
     this.invalidate();
   }
   go(name, data = {}) {
+    if (name === 'portal' && this.inRift()) return this.notify('请先离开秘境，再使用传送阵。');
     this.stop();
     if(name==='cardRun'&&!this.state.cardRun){
       if(!require("core/card-run.js").start(this.state))return;
@@ -13241,21 +13667,47 @@ class Adventure {
       this.overview = false;
     }
   }
+  async approachPortal(region = CITY_REGION) {
+    const s = this.state, pad = portal.stations[region];
+    if (!pad || !s.starterChosen || this.battle || this.inRift() || !regionUnlocked(s,region)) return;
+    if (s.region !== region) this.travel(region);
+    if (await this.walk(pad,region)) this.go('portal');
+  }
+  buildPortal(page) {
+    if (this.page !== page || page.name !== 'portal' || this.battle || !portal.build(this.state)) return false;
+    page.builtAt = Date.now();
+    page.scroll = 0;
+    this.log('星辉主城的大陆传送阵亮起了。往返不消耗材料。');
+    this.tone(780, .22);
+    return true;
+  }
+  teleport(page, region) {
+    if (this.battle || this.page !== page || page.name !== 'portal') return false;
+    const pos = portal.landing(this.state, region);
+    if (!pos) return false;
+    return this.arrive(region,pos,true);
+  }
   travel(region) {
     const s = this.state,
       r = REGIONS[region];
     if (!r || this.battle) return;
-    if (!regionUnlocked(s, region)) return this.notify('还需赢得 ' + (r.required - s.wins) + ' 场对战');
+    if (!regionUnlocked(s, region)) return this.notify(lockHint(s,region));
+    this.arrive(region, r.spawn, EAST_REGIONS.includes(region) !== EAST_REGIONS.includes(s.region));
+  }
+  arrive(region, pos, warp) {
+    const s = this.state;
+    if (!s.starterChosen || this.battle || !regionUnlocked(s,region) || !walkable(region,pos.x,pos.y,s)) return false;
     this.leaveRift();
     this.overview = false;
     this.visitor=null;
     s.region = region;
-    s.position = {
-      ...r.spawn
-    };
-    this.root('explore');
+    s.position = { ...pos };
+    this.stride = null;
+    this.root('explore', warp && !s.calm ? { arrival: Date.now() } : {});
     this.save();
-    this.notify('抵达' + r.name);
+    if (warp) this.tone(720,.2);
+    this.notify('抵达' + REGIONS[region].name);
+    return true;
   }
   async follow(path, step) {
     const token = ++this.serial;
@@ -13322,9 +13774,10 @@ class Adventure {
     const s = this.state;
     s.steps++;
     post.walked(s);
-    const { egg, pair } = s.nursery;
-    if ([egg, pair].some(n => n?.started != null && s.steps - n.started === HATCH_STEPS)) {
-      this.notify(this.inRift() || this.overview ? '蛋壳动了！去伙伴页的培育屋看看。' : '蛋壳动了！点上方「去破壳」');
+    const { egg, pair, orders } = s.nursery;
+    if (orders.some(e => s.steps-e.started+e.boost === eggShop.grades[e.rank].steps) ||
+        [egg, pair].some(n => n?.started != null && s.steps - n.started === HATCH_STEPS)) {
+      this.notify(this.inRift() || this.overview ? '蛋壳动了！去伙伴页的饲育屋看看。' : '蛋壳动了！点上方「去破壳」');
     }
   }
   riftStep(pos, auto) {
@@ -13360,7 +13813,7 @@ class Adventure {
       y
     } = next, r = REGIONS[region];
     if (!regionUnlocked(s, region)) {
-      this.notify(r.name + '需要 ' + r.required + ' 场胜利');
+      this.notify(lockHint(s,region));
       return false;
     }
     this.stride={from:worldPoint(s.region,s.position),to:worldPoint(region,next),at:Date.now(),ms:auto?80:112};
@@ -13375,6 +13828,10 @@ class Adventure {
     const effects = advanceEffects(s);
     this.tone(170, .025);
     this.save();
+    if (!auto && portal.onPad(s)) {
+      this.go('portal');
+      return false;
+    }
     if (atVenue(s, venueInRegion(region))) {
       if (!auto) this.go(same(next, doublesAt) ? 'intersection' : 'venue');
       return auto;
@@ -13503,7 +13960,7 @@ class Adventure {
     if (!r || this.battle) return;
     if (kind === 'supply') return this.walkRift(tile => RIFT_CHESTS[tile] && !s.riftRun.opened.includes(tile));
     if (kind === 'altar') return this.walkRift(mapForRun(s.riftRun).altar);
-    if (!regionUnlocked(s, region)) return this.notify(r.name + '需要 ' + r.required + ' 场胜利');
+    if (!regionUnlocked(s, region)) return this.notify(lockHint(s,region));
     const targets = {
       boss: r.bossAt,
       cache: r.cache,
@@ -13582,7 +14039,8 @@ class Adventure {
       x,
       y
     } = tile, r = REGIONS[region], venue = venueInRegion(region);
-    if (!regionUnlocked(s, region)) return this.notify(r.name + '需要 ' + r.required + ' 场胜利');
+    if (!regionUnlocked(s, region)) return this.notify(lockHint(s,region));
+    if (same(tile, portal.stations[region])) return this.approachPortal(region);
     const step = STORY[s.mainStory.cursor];
     if (step?.place && step.region === region && same(tile, storyPlace(step).position)) return this.visitStory();
     if (this.overview && onRegionLabel(tile)) return this.walk(r.spawn, region);
@@ -13625,6 +14083,48 @@ module.exports = {
 };
 
 },
+"core/portal.js": function(module, exports, require) {
+// The mainland plaza is the construction site. The forest mailbox is a
+// return destination only, so it never obscures the first story objective.
+const { CITY_REGION } = require("core/engine.js");
+const { EAST_REGIONS, REGIONS, regionUnlocked } = require("core/world.js");
+
+const cost = { wood: 4, dust: 1 };
+const destinations = [CITY_REGION, 0, ...EAST_REGIONS];
+const stations = {
+  [CITY_REGION]: { x: 32, y: 21 },
+  ...Object.fromEntries(EAST_REGIONS.map(i => [i, { x: 10, y: 12 }]))
+};
+
+function onPad(s) {
+  const p = stations[s.region];
+  return !!p && p.x === s.position.x && p.y === s.position.y;
+}
+
+function canBuild(s) {
+  return s.starterChosen && !s.portalBuilt && s.region === CITY_REGION && onPad(s) &&
+    !s.riftRun?.exploring && s.post.wood >= cost.wood && s.post.dust >= cost.dust;
+}
+
+function build(s) {
+  if (!canBuild(s)) return false;
+  s.post.wood -= cost.wood;
+  s.post.dust -= cost.dust;
+  s.portalBuilt = true;
+  return true;
+}
+
+function landing(s, region) {
+  if (!s.starterChosen || !s.portalBuilt || !destinations.includes(region) ||
+      s.riftRun?.exploring || !regionUnlocked(s, region)) return null;
+  const p = stations[region] || REGIONS[region].spawn;
+  if (region === s.region && p.x === s.position.x && p.y === s.position.y) return null;
+  return { ...p };
+}
+
+module.exports = { cost, stations, destinations, onPad, canBuild, build, landing };
+
+},
 "core/invite-save.js": function(module, exports, require) {
 // Only weather invitations can be resumed. Actor keys are object references in
 // combat, so store them in party order with the opponent last.
@@ -13654,7 +14154,7 @@ function checkpoint(s, b) {
 
 const numbers = Object.entries(createCombatant()).filter(([,v]) => typeof v === 'number').map(([k]) => k);
 function validActor(a) {
-  return a?.uses && typeof a.uses === 'object' && !Array.isArray(a.uses) &&
+  return a?.uses && (a.heldUsed === undefined || typeof a.heldUsed === 'boolean') && typeof a.uses === 'object' && !Array.isArray(a.uses) &&
     Object.values(a.uses).every(n => Number.isSafeInteger(n) && n >= 0) &&
     numbers.every(key => Number.isFinite(a[key]));
 }
@@ -13713,6 +14213,7 @@ module.exports = { checkpoint, recover };
 // the duration of a fight. No other RNG (animations, world events) touches rng.
 const { species, typesOf } = require("core/engine.js");
 const guardian = require("core/guardian.js");
+const held = require("core/held-effects.js");
 const HAND = 4,
   ENERGY = 3,
   LIMIT = 64;
@@ -13964,7 +14465,7 @@ function create({
   draw(d, HAND);
   return d;
 }
-function intent(d) {
+function intent(d, item) {
   const type = typesOf(d.enemy)[0];
   const style = ['stone', 'ground', 'water', 'steel', 'ice'].includes(type)
     ? 1
@@ -13988,7 +14489,11 @@ function intent(d) {
     ['震地', 1.45, 6]
   ][k];
   const attack = Math.max(0, Math.round(power * ratio) - d.weak);
-  return { name, attack, armor: boost(d, armor), loss: d.burn >= d.life ? 0 : Math.max(0, attack - d.block) };
+  const incoming = d.burn >= d.life ? 0 : Math.max(0, attack - d.block);
+  const saved = held.saves(item, d.hp, d.max, incoming);
+  const loss = saved ? d.hp - 1 : incoming;
+  const recovery = held.recovery(item, d.hp - loss, d.max);
+  return { name, attack, armor: boost(d, armor), loss, saved, recovery };
 }
 function hold(d, i) {
   if (d.status !== 'play' || !d.hand.includes(i)) return false;
@@ -14047,21 +14552,24 @@ function play(d, i) {
   if (!d.life) d.status = 'win';
   return true;
 }
-function preview(d, i) {
+function preview(d, i, item) {
   if (!d.hand.includes(i)) return null;
   const copy = { ...d, hand: [...d.hand], draw: [...d.draw], discard: [...d.discard] };
   if (!play(copy, i)) return null;
+  const next = intent(copy, item);
   return {
     damage: d.life - copy.life,
     block: copy.block - d.block,
     heal: copy.hp - d.hp,
-    loss: copy.life ? intent(copy).loss : 0,
+    loss: next.loss,
+    saved: next.saved,
+    recovery: next.recovery,
     armor: d.armor - copy.armor
   };
 }
-function end(d) {
+function end(d, item, onTrigger) {
   if (d.status !== 'play') return false;
-  const a = intent(d);
+  const a = intent(d, item);
   // Burn ticks before the attack, counter after it. A knockout never revives the hero.
   d.life = Math.max(0, d.life - d.burn);
   d.burn = d.embers;
@@ -14069,6 +14577,10 @@ function end(d) {
   if (d.life) {
     d.hp = Math.max(0, d.hp - a.loss);
     if (d.hp && a.attack) d.life = Math.max(0, d.life - d.counter);
+  }
+  if (a.saved || a.recovery) {
+    d.hp += a.recovery;
+    onTrigger?.(a.recovery);
   }
   if (!d.hp || !d.life) {
     d.status = d.hp ? 'win' : 'lost';
@@ -14142,7 +14654,8 @@ const { maxHP } = require("core/engine.js");
 const phases = {
   forestking: 'vine', lunamoth: 'moon', emberdrake: 'flare', thunderlynx: 'lock',
   canopycap: 'vine', terrabear: 'flare', frostcrown: 'lock', glowmantis: 'moon',
-  reefwarden: 'vine', forgehorn: 'flare', halobloom: 'lock'
+  reefwarden: 'vine', forgehorn: 'flare', halobloom: 'lock',
+  dunependulum: 'flare', auroravixen: 'moon'
 };
 const names = { vine: '藤盾', moon: '满月追击', flare: '蓄力震击', lock: '追踪印记' };
 const threshold = cap => Math.ceil(cap * .08);
@@ -14235,6 +14748,8 @@ const { ITEMS } = require("core/items.js");
 const { claimStory } = require("core/story.js");
 const { fieldContact } = require("core/field.js");
 
+const { storyAt, stories, expedition } = require("core/discoveries.js");
+const { POLAR_ROUTE } = require("core/sunrise.js");
 const { nests } = require("core/bloom.js");
 const cache = new Map();
 const starters = [
@@ -14251,7 +14766,9 @@ const starters = [
 const easternPatrols = {
   9: [[13,9,'brinepup'], [26,9,'pinkreef'], [34,21,'surfkeeper']],
   10: [[8,16,'cindercat'], [15,3,'orebeetle'], [32,21,'kilnlynx']],
-  11: [[14,9,'plumetail'], [11,14,'mistbud'], [28,14,'cirruscrane']]
+  11: [[14,9,'plumetail'], [11,14,'mistbud'], [28,14,'cirruscrane']],
+  12: [[13,9,'sandminute'], [12,16,'wellring'], [26,8,'furrowmole']],
+  13: [[14,9,'frostfox'], [5,17,'snowseal'], [23,16,'auroraseal']]
 };
 function spots(region) {
   if (cache.has(region)) return cache.get(region);
@@ -14275,6 +14792,8 @@ function spots(region) {
   if (easternPatrols[region]) for (const v of easternPatrols[region]) add(...v);
   for (let y = 3; y < 34; y += 4)
     for (let x = 3; x < 58; x += 5) {
+      // Avoid patrols crossing the new station labels just west of camp.
+      if (POLAR_ROUTE.includes(region) && x===8 && y===11) continue;
       if (region === 0 && x >= 8 && x < 19 && y >= 7 && y <= 16) continue;
       const h = (x * 73 + y * 13 + region * 17) % 113;
       const kind =
@@ -14355,7 +14874,6 @@ function hiddenTiles(region) {
   clearings.set(region,tiles);
   return tiles;
 }
-const { storyAt } = require("core/discoveries.js");
 const tales = [
   {title:'月光树洞', lines:['一只小爪从树洞里伸出来，','掌心托着半枚会发光的果核。'],
     options:[['种下果核','树果','fruit',3],['收集月光','星砂','dust',1]]},
@@ -14364,6 +14882,13 @@ const tales = [
   {title:'星落浅潭', lines:['一颗星落进浅潭，惊醒了睡莲。','波纹间闪过一条金色的小鱼。'],
     options:[['捞起星屑','星砂','dust',1],['跟随金鱼','金币','coins',30]]}
 ];
+function talesFor(region) {
+  if (region < 3) return stories.slice(region*2,region*2+2);
+  return expedition[region] || tales;
+}
+function taleById(id) {
+  return id<6 ? stories[id] : talesFor(Math.floor(id/3))[id%3];
+}
 // Match the cast on the map and in the weekly album, independent of today's seed.
 function storySpirit(region,tale) {
   return tale.spirit || REGIONS[region].pool[tales.indexOf(tale) % REGIONS[region].pool.length];
@@ -14374,7 +14899,8 @@ function secret(s, day = dateKey()) {
   const tiles = hiddenTiles(region);
   if (!tiles.length) return null;
   const seed = day + region*17 + post.stamp;
-  const tale = storyAt(region) || tales[seed%tales.length];
+  const section = talesFor(region);
+  const tale = storyAt(region) || section[seed%section.length];
   return {...tiles[seed%tiles.length], day, region, tale, spirit:storySpirit(region,tale)};
 }
 async function investigate(g) {
@@ -14568,6 +15094,7 @@ async function meet(g, focus, sing) {
   if (sing && g.battle.song) await g.combat.act('capture');
 }
 module.exports = {
+  talesFor, taleById,
   secret, investigate, resolveSecret, tales, storySpirit,
   spots,
   invitation,
@@ -14587,6 +15114,7 @@ module.exports = {
 },
 "core/wild.js": function(module, exports, require) {
 // Field-only sightings. No game RNG is consumed when drawing a patrol.
+const { stations } = require("core/portal.js");
 const { terrain, REGIONS, pickEncounter } = require("core/world.js");
 const { walkable } = require("core/atlas.js");
 const { fieldContact } = require("core/field.js");
@@ -14614,7 +15142,7 @@ function safe(region, p) {
     walkable(region, x, y) &&
     !fieldContact(region, x, y) &&
     terrain(x, y, region) !== 'camp' &&
-    ![r.ruin?.at, r.bossAt, r.cache, r.spawn].some((t) => t && distance(t, p) === 0)
+    ![r.ruin?.at, r.bossAt, r.cache, r.spawn, stations[region]].some((t) => t && distance(t, p) === 0)
   );
 }
 // Static wildlife patrols between two adjacent cells. Keep both clear of pickups.
@@ -14655,6 +15183,9 @@ function patch(s, occupied) {
       seen.add(key);
       if (!safe(s.region, p)) continue;
       q.push(p);
+      // Leave room for the pad label and the floating invitation hit area.
+      const pad = stations[s.region];
+      if (pad && Math.abs(p.x-pad.x) < 2 && Math.abs(p.y-pad.y) < 3) continue;
       if (occupied.some((o) => !distance(o, p))) continue;
       const value =
         (terrain(p.x, p.y, s.region) === 'grass' ? 5 : 0) +
@@ -14691,9 +15222,9 @@ const {
 
 // Saves keep a region and local position. Movement and cameras use this continuous grid.
 const layout = [
-  [7, 3, 5, 11],
-  [6, 0, 2, 10],
-  [8, 1, 4, 9]
+  [7, 3, 5, 11, 13],
+  [6, 0, 2, 10, 12],
+  [8, 1, 4, 9, null]
 ];
 const WORLD_WIDTH = layout[0].length * WIDTH,
   WORLD_HEIGHT = layout.length * HEIGHT;
@@ -14920,7 +15451,7 @@ function lantern(b, x, y) {
 }
 function landscape(c, b, cam, api, state) {
   const { localPoint, worldPoint, roads } = api;
-  c.fillStyle = '#a4ca83';
+  c.fillStyle = '#509eb3';
   c.fillRect(0, 0, 480, 288);
   const cells = [],
     regions = new Set();
@@ -14951,7 +15482,7 @@ function landscape(c, b, cam, api, state) {
           x,
           y,
           (edge ? 10.6 : 8.6) + v * 1.6,
-          edge ? '#d6ad73' : r === 7 ? '#fff4df' : r === 6 ? '#efcfaa' : '#f7d898'
+          r === 13 ? (edge ? '#8ec1dc' : '#f5ffff') : edge ? '#d6ad73' : r === 7 ? '#fff4df' : r === 6 ? '#efcfaa' : '#f7d898'
         );
     }
   for (const { x, y, t, v, col, r, a, d } of cells) {
@@ -14967,6 +15498,8 @@ function landscape(c, b, cam, api, state) {
       } else if (r === 11) {
         b.oval(x - 1, y + 1, 8, 3, '#fffdf3aa');
         b.dot(x + 1, y - 1, 3.8, '#fffdf3bb');
+      } else if (r === 13) {
+        if (v > .68) b.path('#ddfcff','#9dd6e4',.8,x-5,y,[x-2,y-3],[x+4,y-2],[x+5,y+1],[x-1,y+3]);
       } else if (v > 0.88) {
         b.oval(x, y - 3, 3.2, 1.8, '#458e76');
         b.flower(x, y - 4, 1.2, '#ffd7da');
@@ -14998,7 +15531,19 @@ function landscape(c, b, cam, api, state) {
     }
     if (r === 11 && (t === 'grass' || t === 'ground') && v > .58)
       b.flower(x, y - 2, 1.5 + v, v > .78 ? '#fca7c9' : '#fff3c2');
-    if (t === 'rock') b.at(x, y + 6, 0.9 + v * 0.4, b.rock, col, v);
+    if (r === 12 && t === 'ground') {
+      b.line('#b3673455',.8,x-5,y,[x-2,y-2,x+5,y+2]);
+      if (v>.84) {
+        b.line('#2b8069',3,x,y+3,[x,y-8]);
+        b.line('#2b8069',2,x-4,y-5,[x-4,y-2],[x+3,y-2],[x+3,y-6]);
+        b.flower(x,y-9,1.6,'#ff7664');
+      }
+    }
+    if (r === 13 && t === 'rock' && v>.35) {
+      b.path('#57bcd4','#386593',.7,x-5,y+4,[x-6,y-5],[x-1,y-13],[x+5,y-4],[x+4,y+4]);
+      b.path('#d9ffff',null,0,x-5,y-5,[x-1,y-12],[x,y+3]);
+      b.line('#a4ffdf',1,x,y-5,[x+4,y-3]);
+    } else if (t === 'rock') b.at(x, y + 6, 0.9 + v * 0.4, b.rock, col, v);
   }
   for (const r of regions) {
     const reg = REGIONS[r],
@@ -15013,10 +15558,12 @@ function landscape(c, b, cam, api, state) {
           b.cottage,
           h.w * 0.305,
           h.roof,
-          { shop: '商', arena: '战', research: '研', center: '医' }[h.kind],
+          { shop: '商', arena: '战', research: '研', nursery: '育', center: '医' }[h.kind],
           true
         );
       }
+      b.friend('budbird',CITY.nurseryAt.x*12+26,CITY.nurseryAt.y*12,17);
+      for (let i=0;i<4;i++) b.flower(26+6*i,CITY.nurseryAt.y*12+1,2,'#fff3ab');
       for (const x of [22, 36]) {
         for (const y of [13, 17, 24, 27]) {
           b.at(x * 12, y * 12, 1.4, b.tree, palettes[6], 0.61);
@@ -15061,11 +15608,11 @@ function landscape(c, b, cam, api, state) {
           b.cottage,
           1.24,
           ['#c55339', '#367c98', '#c25138', '#736692', '#934e7e', '#664d9b', '', '#357496', '#337567',
-            '#19858b', '#b64c39', '#8260a5'][r],
+            '#19858b', '#b64c39', '#8260a5', '#ab562d', '#406b9c'][r],
           '信',
           true
         );
-      at(reg.ruin?.at, b.gate, 1.07, palettes[r][2]);
+      at(reg.ruin?.at, b.gate, 1.07, palettes[r][2], reg.ruin?.awakening);
       if (r === 0 && ['report', 'done'].includes(state.sideQuests?.spring?.stage))
         b.line('#5cabc4', 3, 212, 106, [234, 113, 238, 128]);
       at(reg.cache, b.chest, 1, state.claimedCaches.includes(r));
@@ -15165,7 +15712,7 @@ function renderWorld(canvas, api) {
       cam.x,
       cam.y,
       overview,
-      s.wins, s.mainStory?.cursor,
+      s.wins, s.portalBuilt, s.mainStory?.cursor,
       s.claimedCaches.join(),
       s.sideQuests?.spring?.stage,
       s.post?.bridge,
@@ -15379,6 +15926,14 @@ const matches = [{
   {
     region: 11, name: '花庭信使队', level: 54, ids: ['cirruscrane', 'halobloom'], coins: 410,
     moves: [['sig_cirruscrane','glacier','tailwind','protect'], ['grassyterrain','sig_halobloom','drainbloom','venomshot']]
+  },
+  {
+    region: 12, name: '流沙测时队', level: 58, ids: ['furrowmole','dunependulum'], coins: 460,
+    moves: [['sandstorm','earthstep','rockfall','protect'],['sig_dunependulum','earthshatter','rockslam','irondefense']]
+  },
+  {
+    region: 13, name: '冰湾领灯队', level: 62, ids: ['auroraseal','auroravixen'], coins: 510,
+    moves: [['snowscape','sig_auroraseal','whirlpool','protect'],['sig_auroravixen','glacier','mindfocus','shadowfang']]
   }
 ];
 const matchesAt = region => matches.filter(m => m.region === region);
@@ -16458,6 +17013,25 @@ const stories = [
   id, title, spirit, lines:[a,b], options:[[x,'星砂','dust',1],[y,'树果','fruit',3]]
 }));
 
+// Outside the first three regions, a discovery keeps the region * 3 + slot key.
+const expedition = {
+  12: [
+    ['沙漏的刻痕','sandminute','漏砂仔指着沙钟，刻痕要从浅到深读。','最后一粒砂落下，邮袋从沙里露了出来。','修补邮袋','收好砂晶'],
+    ['井沿的水线','wellring','小井圈在找水，短刻痕通往浅井。','一股清泉冲开了井盖，沙地冒出嫩芽。','架起水槽','淘出砂晶'],
+    ['地下的路标','furrowmole','开垄鼹留下的浅爪印指向安全的小径。','小径绕开了流沙，尽头立着古老的界碑。','重立路标','擦亮界碑']
+  ],
+  13: [
+    ['冰湾引灯','frostfox','霜耳狐要用两盏灯回应远处的邮船。','船笛响了三声，码头又亮起一串小灯。','送船离港','给小狐留果'],
+    ['浮冰上的摇篮','snowseal','雪绒海豹在浮冰上等你发出归巢信号。','冰面传来一串拍水声，海豹一家团聚了。','吹笛道别','分享树果'],
+    ['雾里的编队','cirruscrane','卷云鹤在雾里盘旋，等候降落的灯号。','鹤群一只接一只降落，翅尖还沾着星光。','合奏迎宾','准备晚餐']
+  ]
+};
+for (const key of Object.keys(expedition)) {
+  expedition[key] = expedition[key].map(([title,spirit,a,b,x,y],i)=>({
+    id:Number(key)*3+i,title,spirit,lines:[a,b],
+    options:key==='12' ? [[x,'木材','wood',4],[y,'星砂','dust',2]] : [[x,'苇叶笛','balls',2],[y,'树果','fruit',5]]
+  }));
+}
 function storyAt(region, now = Date.now()) {
   if (region > 2) return null;
   const {phase,sky} = climate(now);
@@ -16478,6 +17052,15 @@ function forecast(region, now = Date.now()) {
 }
 function puzzle(o, step, elapsed, calm) {
   const second = o.tale.id % 2;
+  if (o.region === 12) {
+    const pairs = [[2,1],[2,4],[5,3]], [a,b] = pairs[(step+o.tale.id)%3];
+    return {prompt:'按下刻痕较少的一侧',choices:['左盘 · '+'Ⅰ'.repeat(a),'右盘 · '+'Ⅰ'.repeat(b)],
+      answer:Number(a>b),total:pairs.length};
+  }
+  if (o.region === 13) {
+    const sequence = [[0,1,1],[1,0,1],[0,1,0]][o.tale.id%3];
+    return {prompt:'依次回应 · '+sequence.map(i=>i?'金光':'蓝光').join(' → '),choices:['点亮蓝灯','点亮金灯'],sequence,answer:sequence[step],total:sequence.length};
+  }
   if (o.region === 0) {
     const path = second ? [1,0,1] : [0,1,1];
     return {prompt:'沿脚印走 · '+path.map(i=>i?'右':'左').join(' → '),
@@ -16506,7 +17089,7 @@ function tryClue(g,index,now=Date.now()) {
   }
   g.invalidate();
 }
-module.exports = { stories, storyAt, forecast, puzzle, tryClue };
+module.exports = { expedition, stories, storyAt, forecast, puzzle, tryClue };
 
 },
 "core/story-guide.js": function(module, exports, require) {
@@ -16769,6 +17352,7 @@ const {roll:rollWild}=require("core/wild.js");
 const catalog=require("core/catalog.js");
 const guardian = require("core/guardian.js");
 const deckRules=require("core/deck.js");
+const held = require("core/held-effects.js");
 const cardRun=require("core/card-run.js");
 const post=require("core/post.js");
 const {setEnvironment}=require("core/arena.js");
@@ -16806,7 +17390,7 @@ const {
   tickEnvironment
 } = require("core/arena.js");
 const {
-  REGIONS,
+  REGIONS, needsPortal, storyAccess,
   pickEncounter
 } = require("core/world.js");
 const {
@@ -16976,6 +17560,8 @@ function combat(g) {
       b.earned = b.match.coins;
       state.coins += b.match.coins;
       state.wins++;
+      if (REGIONS.some((r,i) => r.required === state.wins && needsPortal(state,i)))
+        details.push('在星辉主城建造传送阵，即可前往逐日大陆。');
       recordObservation('doublesWin');
       b.message = '双打胜利！战胜了' + b.match.name + '。';
       b.detail = details.join(' ');
@@ -17119,7 +17705,7 @@ function combat(g) {
       enemyTeam,
       boss,
       intro: !state.calm && (boss || trial || ruin)
-        ? { start: Date.now(), duration: duration(2300) } : null,
+        ? { start: Date.now(), duration: duration(ruin?.awakening && !ruinGuard ? 3600 : 2300) } : null,
       trainer,
       trial,
       ruin,
@@ -17155,14 +17741,16 @@ function combat(g) {
     openBattle();
   }
 
+  function recordLine(text) {
+    battle.lines = battle.lines || [];
+    battle.lines.push(text);
+    if (battle.lines.length > 40) battle.lines.shift();
+  }
+
   function message(main, detail = '') {
     battle.message = main;
     battle.detail = detail;
-    if (!battle.doubles) {
-      battle.lines = battle.lines || [];
-      battle.lines.push(main);
-      if (battle.lines.length > 40) battle.lines.shift();
-    }
+    if (!battle.doubles) recordLine(main);
     renderBattle();
   }
 
@@ -17207,6 +17795,7 @@ function combat(g) {
         actor.protectCooldown = false;
       }
     if (statusEvents.length) {
+      recordLine(statusEvents.join(' '));
       b.detail += (b.detail ? ' ' : '') + statusEvents.join(' ');
       renderBattle();
       await sleep(500);
@@ -17293,8 +17882,10 @@ function combat(g) {
         state.coins += 60;
         detail += ' 首次结伴奖励 +60 金币！';
       }
-      for (const r of REGIONS)
-        if (previousWins < r.required && state.wins >= r.required && !require("core/world.js").storyAccess(state,REGIONS.indexOf(r))) detail += ' ' + r.name + '已开放！';
+      REGIONS.forEach((r,i) => {
+        if (previousWins < r.required && state.wins >= r.required && !storyAccess(state,i))
+          detail += needsPortal(state,i) ? ' 在星辉主城建造传送阵，即可前往' + r.name + '。' : ' ' + r.name + '已开放！';
+      });
       if (b.boss && state.guardians.includes(state.region)) {
         const badge = require("core/companionship.js").rematch(state,state.region);
         if (badge) detail += ' 本周再挑战 · 获得'+badge+'！';
@@ -17412,7 +18003,12 @@ function combat(g) {
       await openDuet();
       return true;
     }
-    if(!cardRun.use(d,cmd,i))return false;
+    if (cmd === 'end') {
+      const actor = b.actors.get(g.leader);
+      if (!deckRules.end(d, held.ready(g.leader, actor), healed => {
+        recordLine(species(g.leader.id).name + ' · ' + held.activate(actor, healed));
+      })) return false;
+    } else if (!cardRun.use(d,cmd,i)) return false;
     if(cmd==='hold'){saveInvite();return true;}
     b.deckStarted=true;
     if (cmd === 'end') {
@@ -17916,6 +18512,14 @@ exports.performTurnStep = performTurnStep;
 "core/ruin-trials.js": function(module, exports, require) {
 // Each seal pairs a puzzle with the beast behind it. The cursor counts completed steps.
 const seals = {
+  sunmane: [
+    ['黎明之眼','日晷上第一束晨光从哪个方向照来？', ['正南','正东','正西'], 1, 'kilnbear'],
+    ['十二刻盘','狮爪从第 12 格出发，顺时针每次前进 3 格。走两次后落在哪一格？', ['第 9 格','第 3 格','第 6 格'], 2, 'dunependulum']
+  ],
+  starplume: [
+    ['回港灯号','塔灯从蓝灯开始，按蓝、金、银循环。第 8 次亮起的是什么灯？', ['金灯','蓝灯','银灯'], 0, 'frostplume'],
+    ['镜海寻星','星鸾的尾羽指向右上方。平静海面的倒影中，尾羽指向哪里？', ['左下方','右下方','左上方'], 1, 'auroravixen']
+  ],
   moonsail: [
     ['潮汐刻度', '涨潮时水位每小时升两格，升到第八格为满潮。现在在第二格，还要几小时？', ['两小时','三小时','四小时'], 1, 'reefwarden'],
     ['月牙回航', '邮船先向东行三里，再向北行两里。返航时沿原路折回，第一段该怎么走？', ['向南两里','向西三里','向东两里'], 0, 'surfkeeper']
@@ -18014,8 +18618,7 @@ exports.settleRuinBattle = settleRuinBattle;
 },
 "core/companionship.js": function(module, exports, require) {
 const { climate, WEATHER_MS, refresh } = require("core/post.js");
-const { secret, tales, storySpirit } = require("core/forage.js");
-const { stories } = require("core/discoveries.js");
+const { secret, taleById, storySpirit } = require("core/forage.js");
 const { REGIONS, regionUnlocked } = require("core/world.js");
 
 const inks = ['青芽','雨滴','红枫','松果','雪花','月影'];
@@ -18041,7 +18644,7 @@ function review(g,id) {
   if (!s.post.discoveries.includes(id)) return;
   const region = id<6 ? Math.floor(id/2) : Math.floor(id/3);
   if (!regionUnlocked(s,region) || REGIONS[region].city) return;
-  const tale = id<6 ? stories[id] : tales[id%3];
+  const tale = taleById(id);
   const o = {region,tale,spirit:storySpirit(region,tale)};
   g.go('secret',{o,start:Date.now(),reviewId:id,week:climate().week});
 }
@@ -18122,6 +18725,7 @@ const {
 } = require("core/atlas.js");
 const {
   regionUnlocked,
+  EAST_REGIONS,
   REGIONS
 } = require("core/world.js");
 const KEY = 'wildkeep.wx.adventure.v1';
@@ -18170,6 +18774,11 @@ function restore(raw) {
   const s = migrateState(saved);
   s.legacyInvites = saved.legacyInvites !== false;
   s.sunChartClaimed = saved.sunChartClaimed === true;
+  s.polarChartClaimed = saved.polarChartClaimed === true;
+  // Before 3.9, reaching the first eastern port's win gate granted passage.
+  // An explicit false belongs to a new save and must survive every reload.
+  s.portalBuilt = saved.portalBuilt === true ||
+    (saved.portalBuilt === undefined && s.wins >= REGIONS[EAST_REGIONS[0]].required);
   if (s.saveName !== undefined) s.saveName = cleanName(s.saveName);
   if (!Number.isSafeInteger(s.savedAt) || s.savedAt < 1 || s.savedAt > 8640000000000000) delete s.savedAt;
   post.init(s);
@@ -18197,6 +18806,7 @@ function restore(raw) {
   normalizeRift(s);
   if (s.riftRun && !atRiftPortal(s)) s.riftRun.exploring = false;
   for (const c of [...s.party, ...s.storage]) {
+    if (c.nickname) c.nickname = Array.from(cleanName(c.nickname)).slice(0,8).join('');
     if (c.pauseEvolution !== true) delete c.pauseEvolution;
     c.hp = Math.min(maxHP(c), Math.floor(c.hp));
     if (!Array.isArray(c.moves)) delete c.moves;
@@ -18663,7 +19273,8 @@ function discovery(u,g) {
   const t = g.state.calm ? 1 : Math.min(1,(u.now-start)/620);
   const size = Math.min(190,(y-u.top-90)*.8);
   const cy = y-size*.55-22;
-  landscape(u,0,y+18,true);
+  if (o.region===12 || o.region===13) require("ui/east-battle.js").eastBattle(u,o.region,0,y+18);
+  else landscape(u,0,y+18,true);
   u.rect(0,0,390,y,'#062e3f55');
   const review = g.page.reviewId != null;
   const region = require("core/world.js").REGIONS[o.region];
@@ -18688,6 +19299,14 @@ function discovery(u,g) {
         const wave = g.state.calm ? 0 : Math.sin(x/18+u.now/260)*4;
         u.rect(x,y+169-depth+wave,5,depth-wave,'#459eaf');
       }
+    } else if (o.region===13 || o.region===12) {
+      for(let i=0;i<3;i++) {
+        const x=157+i*38, lit=i<(g.page.step||0);
+        const color=o.region===12?'#db8837':q.sequence[i]?'#ffbf44':'#46c7f7';
+        u.dot(x,y+135,10,lit?color:'#b3ada1','#705949',1.6);
+        if(lit) u.star(x,y+135,6,'#fffde1');
+      }
+      if(g.page.retry) u.text('顺序不对，从第一步重试',195,y+162,13,C.red,true,'center');
     } else {
       u.text(g.page.retry ? '方向不对，再试一次' : '线索 '+(g.page.step||0)+' / '+q.total,
         195,y+149,14,C.teal,true,'center');
@@ -18714,6 +19333,181 @@ function discovery(u,g) {
   u.button(90,y+253,210,44,'稍后再来',()=>g.back(),'soft','','secret-back');
 }
 module.exports = { glimmer, discovery };
+
+},
+"ui/east-battle.js": function(module, exports, require) {
+// One cached illustration at a time, in the same design space as the forest battle stage.
+const { brush, noise } = require("core/book.js");
+let cache;
+
+function scenery(region) {
+  const canvas = wx.createCanvas();
+  canvas.width = 780;
+  canvas.height = 840;
+  const c = canvas.getContext('2d');
+  c.scale(2, 2);
+  const { path, oval, dot, line, flower } = brush(c);
+  const coast = region === 9, crater = region === 10;
+  function wash(y, to, ...colors) {
+    const grad = c.createLinearGradient(0, y, 0, to);
+    colors.forEach((col,i) => grad.addColorStop(i/(colors.length-1),col));
+    c.fillStyle = grad;
+    c.fillRect(0,y,390,to-y);
+  }
+  if (region === 12 || region === 13) {
+    const ice=region===13;
+    wash(0,260,...(ice ? ['#10183f','#3c598f','#69e6db'] : ['#9a3d4d','#ffab57','#ffefb8']));
+    const sunX=ice?285:104;
+    for (const [r,a] of [[70,'18'],[51,'36'],[33,'f4']]) dot(sunX,119,r,'#fff7c5'+a);
+    if (ice) {
+      for(let i=0;i<150;i++) {
+        const x=i*3, y=110+30*Math.sin(i*.055)+15*Math.sin(i*.11);
+        line('#69ffcd66',3,x,y,[x+25,y-62-36*noise(i,3)]);
+        line('#d1bcffbb',3,x,y,[x+3,y]);
+      }
+      for(let i=0;i<60;i++) dot(390*noise(i,1),140*noise(i,9),noise(i,4)*1.7,'#fffcd8');
+    }
+    for(let j=0;j<3;j++) {
+      const col=(ice?['#6ba7c3','#47659e','#284678']:['#ec9955','#bc6040','#883d45'])[j];
+      for(let i=-1;i<6;i++) {
+        const x=i*90+26*j, y=132+28*j+noise(i,j)*37;
+        if (ice) {
+          path(col,null,0,x-80,260,[x,y],[x+75,260]);
+          path('#cbf6ff',null,0,x,y,[x-23,y+(260-y)*.29],[x-4,y+15],[x+23,y+(260-y)*.31]);
+        } else path(col,null,0,x-107,260,[x-5,y-38,x+105,260]);
+      }
+    }
+    wash(236,420,...(ice?['#3278a7','#96dcea','#d9ffff']:['#ffdc86','#efa851','#bc623b']));
+    for(let i=0;i<68;i++) {
+      const x=390*noise(i,3),y=240+noise(i,7)*174;
+      line(ice?'#dafaff90':'#fff2b093',1.8,x-12,y,[x,y-3,x+12,y]);
+    }
+    for(const side of [0,1]) {
+      const x=side?355:35, y=288+side*58;
+      if (ice) {
+        for(let j=-1;j<=1;j++) {
+          const px=x+22*j, top=y-100+Math.abs(j)*37;
+          path('#58b4dc','#23577c',2,px-17,y,[px-15,top+23],[px,top],[px+15,y]);
+          path('#c8fff5',null,0,px-14,top+23,[px,top],[px-6,y]);
+        }
+      } else {
+        path('#904747','#723d3c',2,x-17,y,[x-12,y-111],[x,y-138],[x+13,y-111],[x+17,y]);
+        path('#f29c4a',null,0,x-16,y,[x-11,y-110],[x,y-135],[x,y]);
+        for(let j=0;j<3;j++) line('#ffe778',3,x-11,y-90+j*17,[x,y-80+j*17],[x+12,y-90+j*17]);
+      }
+    }
+    return canvas;
+  }
+  const sky = coast ? ['#116984','#55bec8','#fff3c2'] :
+    crater ? ['#462444','#ca5151','#ffd374'] : ['#67569f','#d498c5','#ffe3bd'];
+  wash(0,244,...sky);
+  for (const [r,a] of [[85,'1c'],[61,'2e'],[44,'4d'],[34,'ed']])
+    dot(crater ? 97 : 275,131,r,'#fff2b2'+a);
+  for (let i=0;i<26;i++) {
+    const x=390*noise(i,7), y=45+noise(i,4)*130, w=15+noise(i,1)*58;
+    path('#ffefdb4d',null,0,x-w,y,[x-12,y-3],[x+7,y-13,x+18,y-3],[x+w,y]);
+  }
+  // Distant headlands, a sliver of light on the horizon and a colour-matched foreground.
+  for (let row=0;row<2;row++) {
+    for (let i=0;i<6;i++) {
+      const x=84*i-18+row*24, y=204+row*28;
+      const peak=132+noise(i,region+row)*48+row*17;
+      const cliff = coast ? ['#4c98a3','#2d7586'] : crater ? ['#963c4d','#662e43'] : ['#9b81b2','#726899'];
+      path(cliff[row],null,0,x-91,y,[x-49,peak+30,x,peak],[x+26,peak+7],[x+85,y]);
+    }
+  }
+  if (coast) {
+    wash(210,321,'#56c3c7','#158aa2','#b3f0da');
+    for (let i=0;i<115;i++) {
+      const x=noise(i,8)*390, y=noise(i,9)*105+212;
+      oval(x,y,noise(i,4)*16+3,.9,Math.abs(x-275)<35?'#ffefaec4':'#edffff66');
+    }
+    for (const [x,y,k] of [[68,222,.72],[206,234,1],[320,237,.56]]) {
+      c.save();c.translate(x,y);c.scale(k,k);
+      path('#814836',null,0,-19,0,[21,0],[12,6],[-12,6]);
+      line('#623d37',1.6,0,-43,[0,0]);
+      path('#fff5d4',null,0,2,-40,[4,-20,21,-4],[2,-4]);
+      path('#ffad69',null,0,-2,-30,[-4,-15,-16,-5],[-2,-5]);
+      oval(0,8,21,1.5,'#f9ffcb7a');c.restore();
+    }
+    path('#fffcdf',null,0,0,272,[160,309,390,273],[390,345],[0,345]);
+    path('#ffe2a7',null,0,0,282,[156,315,390,282],[390,345],[0,345]);
+    wash(327,420,'#ffe2a7','#d49f6e','#408a83');
+  } else if (crater) {
+    path('#462337',null,0,13,249,[113,200,169,129],[221,129],[264,200,384,249]);
+    path('#8e3840',null,0,169,129,[157,181,70,239],[146,232],[186,135]);
+    path('#ff6232',null,0,169,129,[221,129],[244,167],[217,153],[236,181],[208,163],
+      [195,202],[189,155],[152,197],[174,152],[132,173]);
+    oval(195,129,27,5,'#ffcc57');oval(195,129,18,3,'#fff5ab');
+    for(let i=0;i<7;i++)dot(194+i*7,112-i*10,7+i*2,'#ffdfa150');
+    wash(237,310,'#ed5032','#ffaf48','#ff7131');
+    for(let i=0;i<48;i++)oval(noise(i,2)*390,240+noise(i,4)*56,noise(i,6)*29,1.7,'#ffde6c90');
+    path('#853a43',null,0,0,267,[76,283],[147,271],[238,286],[319,271],[390,278],[390,330],[0,330]);
+    wash(304,420,'#853a43','#552d3b','#241e32');
+    for(let i=0;i<10;i++){
+      const x=44*i;
+      line('#ff7d35',2,x,405,[x+24,388],[x+7,383],[x+45,369]);
+      line('#ed4937',1,x+18,388,[x+45,394]);
+    }
+  } else {
+    wash(224,420,'#ac90ce','#fff1cc','#628f89');
+    for (let j=0;j<3;j++)for(let i=0;i<18;i++) {
+      const x=i*26-20, y=207+j*30+noise(i,j)*20;
+      oval(x,y,32,16+noise(j,i)*14,['#d0bbe0','#f6dbea','#fff3e4'][j]);
+    }
+    for(const [x,y,k] of [[74,165,.58],[305,188,.74],[184,218,.9]]){
+      c.save();c.translate(x,y);c.scale(k,k);
+      path('#554976',null,0,-36,0,[3,35],[37,0]);
+      oval(0,0,37,7,'#82bc95');
+      line('#684565',6,0,0,[-7,-20],[4,-31]);
+      for(let i=0;i<7;i++)dot(Math.cos(i)*14-4,Math.sin(i)*10-28,11,i%2?'#ffacc5':'#ffd2da');
+      c.restore();
+    }
+    path('#8cc698',null,0,0,280,[190,310,390,276],[390,349],[0,349]);
+    wash(315,420,'#8cc698','#387c77','#2c435a');
+  }
+  for (let i=0;i<88;i++) {
+    const x=noise(i,13)*390, y=346+noise(i,20)*74-Math.abs(x-195)*.16;
+    if (crater) {
+      const h=noise(i,10)*16+3;
+      path('#372437',null,0,x-h,y,[x-h*.45,y-h],[x+h*.3,y-h*.82],[x+h,y]);
+      line('#b55547',1,x-h,y,[x-h*.45,y-h],[x+h*.3,y-h*.82]);
+    } else if(coast){
+      oval(x,y,1+noise(i,5)*3,1.4,i%3?'#9e5b4255':'#fff7ca');
+      if (x<34 || x>357) {
+        const k=5+noise(i,1)*9;
+        line('#ec755c',4,x,y,[x,y-3*k]);
+        line('#ffa276',3,x-k,y-2*k,[x-k,y,x+k,y-k],[x+k,y-2*k]);
+        dot(x,y-3*k,2.4,'#ffefb8');
+      }
+    } else {
+      line('#37675b',1.5,x,y,[x+4,y-10]);
+      flower(x+4,y-10,1+noise(i,2)*2.5,['#ff84ad','#ffe885','#fae1ff'][i%3]);
+    }
+  }
+  return canvas;
+}
+
+function eastBattle(u, region, y, h) {
+  if (!cache || cache.region !== region) cache = {region, image: scenery(region)};
+  u.c.drawImage(cache.image,0,y,390,h);
+  if (u.g.state.calm) return;
+  // Bubbles and embers float up, petals drift down.
+  const t = u.now / 10500;
+  for(let i=0;i<19;i++){
+    const f=(noise(i,47)+t*(.6+noise(i,8)))%1;
+    const x=390*noise(i,12)+8*Math.sin(i+f*7);
+    if (region===12) {
+      const sy=y+h*(.18+.79*noise(i,12));
+      u.c.fillStyle='#ffecafaa';
+      u.c.fillRect(390*f,sy,6+i%9,1.5);
+      continue;
+    }
+    const py=y+h*(region===11 || region===13?f:1-f);
+    u.dot(x,py,1+noise(i,17)*1.5,region===11?'#ffdaef':region===10?'#ffce62':'#fbfff4aa');
+  }
+}
+module.exports = {eastBattle};
 
 },
 "ui/pack.js": function(module, exports, require) {
@@ -19311,7 +20105,10 @@ const { clamp } = require("ui/kit.js");
 const { orb } = require("ui/controls.js");
 const { vista, place, ribbon, cream, ink } = require("ui/vignettes.js");
 const { brush, palettes, noise } = require("core/book.js");
-const { REGIONS, EAST_REGIONS, regionUnlocked } = require("core/world.js");
+const { stations } = require("core/portal.js");
+const { REGIONS, EAST_REGIONS, regionUnlocked, lockHint } = require("core/world.js");
+const { secret } = require("core/forage.js");
+const { POLAR_ROUTE } = require("core/sunrise.js");
 const { sunChart, claimSunChart } = require("core/sun-chart.js");
 const { GYMS, LEAGUE_BADGES_REQUIRED, venueInRegion } = require("core/league.js");
 const { FIELD_STOPS } = require("core/field.js");
@@ -19323,10 +20120,12 @@ function stops(g) {
     r = g.region,
     i = s.region,
     venue = venueInRegion(i),
-    stop = FIELD_STOPS[i];
+    stop = FIELD_STOPS[i],
+    discovery = POLAR_ROUTE.includes(i) ? secret(s) : null;
   const list = r.city
     ? [
         ['shop', '星辉商店', '进化石和高级补给'],
+        ['nursery', '林灵饲育屋', '选蛋与繁育'],
         ['center', '邮驿医舍', '免费恢复全队'],
         ['rift', '星隙秘境', s.riftRun ? '继续上次探索' : '自选首领等级'],
         ['trainer', '巡林员广场', '挑战巡林员'],
@@ -19337,7 +20136,8 @@ function stops(g) {
     : [
         ['cache', '补给点', s.claimedCaches.includes(i) ? '已领取' : '每区一次'],
         ['boss', '守护者', species(r.boss).name + ' Lv.' + r.bossLevel, r.boss],
-        ['ruin', r.ruin.name, s.clearedRuins.includes(r.ruin.id) ? '已通关' : '解开封印'],
+        !POLAR_ROUTE.includes(i) ? ['ruin', r.ruin.name, s.clearedRuins.includes(r.ruin.id) ? '已通关' : '解开封印']
+          : ['fieldNotes', '地区奇遇', discovery?.tale.title || '今日已完成', discovery?.spirit],
         ['doubles', '双打挑战', 'Lv. ' + matchesAt(i)[0].level],
         ...(stop
           ? [
@@ -19364,9 +20164,10 @@ function switchMap(g, east) {
 }
 
 function eastMap(u, g, top, end) {
-  const s = g.state, chart = sunChart(s);
+  const s = g.state, polar = g.page.polar ?? POLAR_ROUTE.includes(s.region);
+  const chart = sunChart(s, polar);
   const gap = clamp((end - top) * .018, 6, 15);
-  const h = (end - top - 90 - 4 * gap) / chart.stops.length;
+  const h = (end - top - 141 - (chart.stops.length+1) * gap) / chart.stops.length;
   const b = brush(u.c);
   u.rect(0, 0, 390, u.H, '#346b70');
   for (let i = 0; i < 90; i++) {
@@ -19376,32 +20177,49 @@ function eastMap(u, g, top, end) {
   strip(u, 0, top + 32);
   orb(u, '返回', 34, top, 21, 'back', '', () => g.back());
   u.text('逐日大陆', 70, top, 21, cream, true);
-  u.text('累计 ' + s.wins + ' 胜', 367, top, 14, '#ffe49d', true, 'right');
+  u.text(s.wins + ' 胜', 245, top, 14, '#ffe49d', true, 'right');
+  u.button(258,top-20,120,40,s.portalBuilt?'传送阵':'建造传送阵',()=>g.go('portal'),'yellow','','east-portal');
 
+  ['初航三站','沙海与极光'].forEach((label,i)=>{
+    const x=12+i*188, chosen=polar===!!i;
+    u.rect(x,top+39,178,40,chosen?'#ffe1a2':'#245658',10,chosen?'#f7ba64':'#6babab');
+    u.text(label,x+89,top+59,16,chosen?ink:cream,true,'center');
+    u.hit('route-'+i,x,top+37,178,44,()=>{g.page.polar=!!i;g.notice=null;g.invalidate();});
+  });
   chart.stops.forEach(({region, marks}, index) => {
     const r = REGIONS[region], gym = venueInRegion(region), open = regionUnlocked(s, region);
-    const y = top + 32 + gap + index * (h + gap), current = region === s.region;
-    const accent = ['#136b73', '#a33d30', '#6d4e93'][index];
-    const wash = ['#d1efdf', '#ffdbc0', '#eadff5'][index];
+    const y = top + 83 + gap + index * (h + gap), current = region === s.region;
+    const accent = polar ? gym.color : ['#136b73', '#a33d30', '#6d4e93'][index];
+    const wash = polar ? ['#ffdfad','#cdeafa'][index] : ['#d1efdf', '#ffdbc0', '#eadff5'][index];
     const move = kind => {
-      if (!regionUnlocked(s, region)) return g.notify(r.name + '还差 ' + (r.required - s.wins) + ' 场胜利。');
+      if (!s.portalBuilt) return g.go('portal');
+      if (!regionUnlocked(s, region)) return g.notify(lockHint(s,region));
+      if (kind === 'cache' && s.claimedCaches.includes(region)) return g.notify('这里的补给已经领过了。');
       if (!kind || s.region !== region || g.inRift()) g.travel(region);
       if (kind) return g.route(kind, region, kind === 'venue' ? 'formal' : undefined);
     };
     stamp(u, 11, y, 368, h, C.card, current ? '#ffbb44' : '#a47840');
     const picW = 119, high = h >= 147;
-    vista(u, 18, y + 7, picW, h - 14, region, {pic: r.ruin.id, radius: 4,
+    vista(u, 18, y + 7, picW, h - 14, region, {pic: r.ruin?.id || r.boss, radius: 4,
       size: Math.min(103, (h - 14) * .81)});
-    ribbon(u, species(r.ruin.id).name, 77.5, y + h - 20, 104, '#143c42e3', cream, 12);
+    ribbon(u, species(r.ruin?.id || r.boss).name, 77.5, y + h - 20, 104, '#143c42e3', cream, 12);
     const labelY = y + (h - 48) * .34;
     u.text(r.name, 148, labelY, high ? 22 : 18, accent, true);
     u.rect(290, labelY - 14, 77, 28, open ? accent : '#705f4a', 14);
-    u.text(!open ? r.required + ' 胜开放' : current ? '所在地' : '前往  ›', 328.5, labelY, 13, cream, true, 'center');
+    u.text(!s.portalBuilt && s.wins>=r.required ? '去建阵  ›' : !open ? r.required + ' 胜解锁' : current ? '所在地' : '前往  ›', 328.5, labelY, 13, cream, true, 'center');
     u.text('Lv.' + r.level + '–' + (r.level + 2) + '   ·   野战' + r.field.label + ' 3 回合',
       148, y + (h - 48) * (high ? .59 : .76), 13, C.dim, true, 'left', 219);
-    if (high) u.text(gym.name + '   /   ' + r.ruin.name, 148, y + (h - 48) * .81, 13, C.dim, false, 'left', 218);
+    if (high && !polar) u.text(gym.name + '   /   ' + r.ruin.name, 148, y + (h - 48) * .81, 13, C.dim, false, 'left', 218);
+    if (polar && h >= 210) {
+      u.text(index ? '雪天强化冰系，晴天可驱散降雪' : '携带风沙护目镜可抵御沙暴',148,y+24,13,accent,true,'left',218);
+    }
     u.hit(r.name, 12, y, 129, h, () => move());
-    u.hit('前往' + r.name, 141, y, 235, h - 47, () => move());
+    u.hit('前往' + r.name, 141, y, 235, h - (polar?94:47), () => move());
+    if (polar) {
+      const done=s.clearedRuins.includes(r.ruin.id), stage=s.ruinTrials[r.ruin.id] || 0;
+      const label = r.ruin.name + '  ·  ' + (stage ? '封印 '+stage+'/4' : done ? '已通关' : '神兽遗迹');
+      u.button(147,y+h-93,219,39,label,()=>move('ruin'),'mint','','east-'+region+'-ruin');
+    }
     seam(u, 147, y + h - 49, 219);
     marks.forEach(({kind, label, done}, j) => {
       const x = 147 + j * 75, cy = y + h - 26;
@@ -19416,12 +20234,13 @@ function eastMap(u, g, top, end) {
   u.text('‹  本土地图', 72, y, 16, cream, true, 'center');
   u.hit('本土地图', 12, y - 23, 120, 46, () => switchMap(g, false));
   u.rect(142, y - 22, 236, 44, ready && !chart.claimed ? '#ffda74' : '#fff1c9', 12);
-  u.text('逐日航图  ' + chart.count + '/' + chart.total, 156, y, 15, ink, true);
+  u.text((polar?'极光航图  ':'逐日航图  ') + chart.count + '/' + chart.total, 156, y, 15, ink, true);
   u.text(chart.claimed ? '已领取' : ready ? '领取奖励 ›' : '查看奖励 ›', 365, y, 14, '#934626', true, 'right');
   u.hit('逐日航图', 142, y - 23, 236, 46, () => {
-    if (chart.claimed) return g.notify('已领成长结晶和灵泉露各 3 个。');
-    if (!claimSunChart(s)) return g.notify('点亮九个标记，可领成长结晶和灵泉露各 3 个。');
-    const msg = '逐日航图完成！获得成长结晶和灵泉露各 3 个。';
+    const reward = polar ? '极光笛 ×4、成长结晶 ×2' : '成长结晶和灵泉露各 3 个';
+    if (chart.claimed) return g.notify('已领' + reward + '。');
+    if (!claimSunChart(s,polar)) return g.notify('点亮 '+chart.total+' 个标记可领'+reward+'。');
+    const msg = (polar?'极光':'逐日')+'航图完成！获得'+reward+'。';
     g.log(msg);
     g.notify(msg);
   });
@@ -19515,6 +20334,7 @@ function wayfinder(u, g) {
             travel ? '还差 ' + (REGIONS[r].required - s.wins) + ' 场胜利。' : '这里的补给已经领过了。'
           );
         if (travel) return g.travel(r);
+        if (id === 'fieldNotes') return g.go('fieldNotes');
         if (id === 'trainer') return g.go('trainers');
         return g.route(id);
       },
@@ -19526,42 +20346,55 @@ function wayfinder(u, g) {
   u.text(travel ? '快速旅行' : '附近地点', 72, top, 21, cream, true);
   u.text(travel ? '累计 ' + s.wins + ' 胜' : g.region.name, 365, top, 14, '#ffe49d', true, 'right');
   if (travel) {
-    const y = end - 25, open = regionUnlocked(s, EAST_REGIONS[0]);
-    u.rect(29, y - 20, 332, 42, C.pine, 21, '#ffe2a0', 2);
-    u.star(55, y, 10, '#ffda70');
-    u.text('逐日大陆', 76, y, 18, cream, true);
-    u.text(open ? '查看航图   ›' : '24 胜启航  ·  预览  ›', 338, y, 14, '#ffe49d', true, 'right');
-    u.hit('逐日大陆', 29, y - 22, 332, 45, () => switchMap(g, true));
+    const y = end - 52, open = regionUnlocked(s, EAST_REGIONS[0]);
+    u.button(13,y,171,48,s.portalBuilt?'大陆传送阵':'建造传送阵',()=>g.go('portal'),'yellow',
+      s.portalBuilt?'选择站点 · 免费往返':'前往星辉主城','open-portal');
+    u.button(193,y,184,48,'逐日大陆',()=>switchMap(g,true),'green',
+      open?'查看航图':s.portalBuilt?'24 胜启航 · 预览':'建阵 + 24 胜 · 预览','逐日大陆');
+  } else if (POLAR_ROUTE.includes(s.region)) {
+    u.button(12,end-49,176,45,g.region.ruin.name,()=>g.route('ruin'),'green','神兽遗迹','ruin');
+    u.button(198,end-49,180,45,'大陆传送阵',()=>g.approachPortal(s.region),'mint','','near-portal');
+  } else if (stations[s.region]) {
+    u.button(53,end-47,284,43,s.portalBuilt?'前往大陆传送阵':'前往传送阵建造点',
+      ()=>g.approachPortal(s.region),'green','','near-portal');
   } else ribbon(u, '点选地标，沿小径自动前往', 195, end - 23, 260, '#20493be6');
 }
 module.exports = { wayfinder };
 
 },
 "core/sun-chart.js": function(module, exports, require) {
-const { EAST_REGIONS, REGIONS } = require("core/world.js");
+const { SUN_ROUTE, POLAR_ROUTE } = require("core/sunrise.js");
+const { REGIONS } = require("core/world.js");
 const { venueInRegion } = require("core/league.js");
 const { addItem } = require("core/items.js");
 
-// All nine marks are earned through normal play, regardless of when the chart is first opened.
-function sunChart(s) {
-  const stops = EAST_REGIONS.map(region => {
+// Separate routes keep the original nine-mark milestone and reward intact.
+function sunChart(s, polar = false) {
+  const stops = (polar ? POLAR_ROUTE : SUN_ROUTE).map(region => {
     const r = REGIONS[region], gym = venueInRegion(region);
     return {region, marks: [
       {kind: 'boss', label: '守护者', done: s.guardians.includes(region)},
       {kind: 'venue', label: '邮戳', done: s.league.badges.includes(gym.leader.id)},
-      {kind: 'ruin', label: '遗迹', done: s.clearedRuins.includes(r.ruin.id)}
+      polar ? {kind: 'cache', label: '补给点', done: s.claimedCaches.includes(region)} :
+        {kind: 'ruin', label: '遗迹', done: s.clearedRuins.includes(r.ruin.id)}
     ]};
   });
   const marks = stops.flatMap(stop => stop.marks);
-  return {stops, count: marks.filter(m => m.done).length, total: marks.length, claimed: s.sunChartClaimed === true};
+  return {stops, count: marks.filter(m => m.done).length, total: marks.length, claimed: (polar ? s.polarChartClaimed : s.sunChartClaimed) === true};
 }
 
-function claimSunChart(s) {
-  const chart = sunChart(s);
+function claimSunChart(s, polar = false) {
+  const chart = sunChart(s, polar);
   if (chart.claimed || chart.count !== chart.total) return false;
-  addItem(s, 'growthgem', 3);
-  addItem(s, 'ppnectar', 3);
-  s.sunChartClaimed = true;
+  if (polar) {
+    addItem(s, 'auroraball', 4);
+    addItem(s, 'growthgem', 2);
+    s.polarChartClaimed = true;
+  } else {
+    addItem(s, 'growthgem', 3);
+    addItem(s, 'ppnectar', 3);
+    s.sunChartClaimed = true;
+  }
   return true;
 }
 
@@ -19928,6 +20761,8 @@ module.exports = { shop, vendor };
 const guardian = require("core/guardian.js");
 const { stamp, linen, check, stitch, airmail, seam } = require("ui/postal.js");
 const D = require("core/deck.js");
+const held = require("core/held-effects.js");
+const { ITEMS } = require("core/items.js");
 const run = require("core/card-run.js");
 const { species } = require("core/engine.js");
 const { C, clamp } = require("ui/kit.js");
@@ -19994,13 +20829,12 @@ function health(u, id, hp, max, x, y, tint) {
   u.text(hp + ' / ' + max, x + 159, y + 16, 12, C.ink, true, 'right', 68);
   u.bar(x + 11, y + 29, 148, 8, hp, max, tint);
 }
-function board(u, g, d, edge) {
+function board(u, g, d, edge, a) {
   const p = g.page,
     top = u.top,
     bottom = edge - 27;
   const size = Math.min(153, (bottom - top - 131) * 1.03);
-  const a = D.intent(d),
-    fx = p.cardFx;
+  const fx = p.cardFx;
   const t = fx ? clamp((u.now - fx.start) / 460, 0, 1) : 1;
   const bounce = g.state.calm ? 0 : Math.sin(t * Math.PI);
   landscape(u, 0, edge + 28, true);
@@ -20008,7 +20842,8 @@ function board(u, g, d, edge) {
   health(u, d.enemy, d.life, d.cap, 204, top + 52, '#de7552');
   const right = a.name + '  ' + (a.attack ? '攻击 ' + a.attack : '') + (a.armor ? '  下轮盾 ' + a.armor : '');
   caption(u, right, 289, top + 119, 165, C.red, paper, 12.5);
-  caption(u, '护盾 ' + d.block + '    承伤 ' + a.loss, 101, top + 119, 165, C.pine, paper, 12.5);
+  const effect = a.saved ? ' · 保命' : a.recovery ? ' · 回血 +' + a.recovery : '';
+  caption(u, '护盾 ' + d.block + '  承伤 ' + a.loss + effect, 101, top + 119, 165, C.pine, paper, 12.5);
   for (let i = 0; i < 2; i++) {
     const x = i ? 286 : 101;
     const pic = i ? d.enemy : d.hero === g.leader.id ? g.leader : d.hero;
@@ -20240,9 +21075,13 @@ function cardTable(u, g) {
     cy = end - 126 - ch,
     edge = cy - 72;
   const selected = d.hand.includes(p.selected) ? p.selected : null;
-  const preview = selected !== null ? D.preview(d, selected) : null;
-  const title = standalone ? run.stages[r.stage][0] + '  ' + (r.stage + 1) + '/4' : '卡牌策略';
-  board(u, g, d, edge);
+  const item = standalone ? null : held.ready(g.leader, g.battle.actors.get(g.leader));
+  const forecast = D.intent(d, item);
+  const preview = selected !== null ? D.preview(d, selected, item) : null;
+  const title = standalone ? run.stages[r.stage][0] + '  ' + (r.stage + 1) + '/4'
+    : held.limited(g.leader.heldItem) ? '卡牌策略 · ' + ITEMS[g.leader.heldItem].name + (item ? ' 可用' : ' 已用')
+    : '卡牌策略';
+  board(u, g, d, edge, forecast);
   const back = () => {
     if (standalone) {
       g.save();
@@ -20278,9 +21117,8 @@ function cardTable(u, g) {
         guard: cmd === 'play' && !damage,
         label:
           cmd === 'end'
-            ? loss
-              ? '−' + loss
-              : '挡住了'
+            ? forecast.saved ? '保留 1 点' : forecast.recovery ? '回血 +' + forecast.recovery
+              : loss ? '−' + loss : '挡住了'
             : damage
               ? '−' + damage
               : guard > 0
@@ -20316,7 +21154,8 @@ function cardTable(u, g) {
           preview.armor ? '破盾 ' + preview.armor : '',
           preview.block ? '护盾 +' + preview.block : '',
           preview.heal ? '恢复 ' + preview.heal : '',
-          '预计承伤 ' + preview.loss
+          '预计承伤 ' + preview.loss,
+          preview.saved ? '保留 1 点' : preview.recovery ? '回血 +' + preview.recovery : ''
         ]
           .filter(Boolean)
           .join('   ')
@@ -21193,7 +22032,7 @@ function memory(g, page, s) {
     m = c.mail,
     [nature, skill, desc] = post.traits[m.trait];
   return [
-    species(c.id).name + '的回忆',
+    (c.nickname || species(c.id).name) + '的回忆',
     '同行 ' + Math.max(1, post.dateKey() - m.day + 1) + ' 天',
     (u) => {
       const height = u.flex(152);
@@ -21432,7 +22271,7 @@ hub.keepsakes = (g,page,s) => ['同行纪念',s.post.keepsakes.length+' / 12 枚
   if (!p.discoveries.length) u.actions([['从手记寻找微光',()=>g.go('fieldNotes'),'mint']]);
   for (const id of p.discoveries) {
     const region = id<6 ? Math.floor(id/2) : Math.floor(id/3);
-    const tale = id<6 ? require("core/discoveries.js").stories[id] : require("core/forage.js").tales[id%3];
+    const tale = require("core/forage.js").taleById(id);
     u.actions([[REGIONS[region].name+' · '+tale.title,()=>friends.review(g,id),'mint','','review-'+id]]);
   }
   u.title('选一枚展示在伙伴回忆里');
@@ -22353,7 +23192,7 @@ function starter(u, g) {
   c.restore();
   const ty = y + title * 0.82 + 6;
   u.rect(109, ty - 12, 172, 24, '#103946d9', 12);
-  u.text('3.7.0   ·   守护者觉醒', 195, ty, 13, '#ffe7ad', true, 'center');
+  u.text('3.11.0   ·   日晷与星羽', 195, ty, 13, '#ffe7ad', true, 'center');
   const b = brush(c),
     ground = scene * 0.83,
     by = end - 75,
@@ -22673,7 +23512,7 @@ const { field, navigation } = require("ui/field-view.js");
 const { clamp } = require("ui/kit.js");
 const { stick, orb } = require("ui/controls.js");
 const { ribbon, vista, ink, cream } = require("ui/vignettes.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint, needsPortal } = require("core/world.js");
 const { createWorldRenderer, worldPoint, WORLD_WIDTH, WORLD_HEIGHT } = require("core/atlas.js");
 const { drawRift, camera } = require("core/rift-map.js");
 const { mapForRun, RIFT_WIDTH } = require("core/rift.js");
@@ -22885,16 +23724,16 @@ function explore(u, g) {
         const open = regionUnlocked(s, i);
         ribbon(
           u,
-          a.name + (open ? '' : ' ' + a.required + '胜'),
+          a.name + (open ? '' : needsPortal(s,i) ? ' 建阵' : ' ' + a.required + '胜'),
           cx,
           cy,
-          open ? 82 : 93,
+          74,
           i === s.region ? '#ffdb75' : ink,
           i === s.region ? ink : cream,
-          12
+          open ? 12 : 10
         );
-        u.hit('world-' + i, cx - 47, cy - 15, 94, 32, () =>
-          open ? g.walk(a.spawn, i) : g.notify(a.name + '需要 ' + a.required + ' 场胜利')
+        u.hit('world-' + i, cx - 38, cy - 15, 76, 32, () =>
+          open ? g.walk(a.spawn, i) : needsPortal(s,i) ? g.go('portal') : g.notify(lockHint(s,i))
         );
       });
     const center = (y + h + low - 67) / 2;
@@ -22941,6 +23780,7 @@ module.exports = { explore };
 "ui/field-view.js": function(module, exports, require) {
 const { glimmer } = require("ui/secret.js");
 const { stamp: postage, tape, stitch } = require("ui/postal.js");
+const { fieldPortal, arrival } = require("ui/portal.js");
 const { fieldEggs } = require("ui/nursery.js");
 const { dock } = require("ui/buttons.js");
 const { miniature } = require("ui/insignia.js");
@@ -22961,7 +23801,7 @@ const {
 const { species, maxHP } = require("core/engine.js");
 const { STORY, storyProgress, storyPlace } = require("core/story.js");
 const { storyGuide } = require("core/story-guide.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint } = require("core/world.js");
 const { climate } = require("core/post.js");
 let buffer, paintWorld, key;
 // Wide windows span several atlas panels. Overlap two tiles at each edge for trees and buildings.
@@ -23246,7 +24086,7 @@ function hud(u, g) {
   const ready = step && storyProgress(s, step) === (step.total || 1);
   const status = first ? (s.post.seals.length === 3 ? '点这里回林口' : '点这里去拾取') :
     finding ? '点这里寻访林灵' : step && (ready ? '可记入手记' :
-    goal && !regionUnlocked(s, goal.region) ? '还差 ' + (REGIONS[goal.region].required - s.wins) + ' 胜' :
+    goal && !regionUnlocked(s, goal.region) ? lockHint(s,goal.region) :
     goal?.progress || (step.total > 1 ? storyProgress(s, step) + ' / ' + step.total : ''));
   const quest = first
     ? s.post.seals.length === 3
@@ -23281,6 +24121,7 @@ function hud(u, g) {
     orb(u, 'trail', 350, firstStamp + space, 26, 'explore', '远征', () => g.go('trail'), true);
     orb(u, 'open-deck', 350, firstStamp + 2 * space, 26, 'dex', '卡牌', () => g.go('cardRun'));
     orb(u, '世界全图', 350, firstStamp + 3 * space, 26, 'map', '全图', () => {
+      if (g.notice?.owner === g.page) g.notice = null;
       g.overview = true;
       g.invalidate();
     });
@@ -23309,7 +24150,7 @@ function hud(u, g) {
     u.hit('event-route', 14, top, 174, 41, () => approach(g, event));
   }
   const low = end - 151;
-  if (s.nursery.egg || s.nursery.pair?.started != null) {
+  if (s.nursery.orders.length || s.nursery.egg || s.nursery.pair?.started != null) {
     fieldEggs(u, g, y + 29);
     // Keep notices clear of both nest buttons and the nearby-location control.
     u.toastArea = { x: 16, width: 226, bottom: low - 72 };
@@ -23372,8 +24213,10 @@ function field(u, g, atmosphere) {
   const b = brush(u.c);
   atmosphere(u, -u.side, 0, 390 + u.side * 2, u.H, climate(u.now), view, center, k);
   if (g.page.trailPath?.path.length) routeMarks(u, view, g.page.trailPath);
+  fieldPortal(u,g,view,b,k,worldPoint);
   objects(u, g, view, b, k);
   avatar(u, g, view, b, k, center, t, motion);
+  arrival(u,g,view,a,k);
   if (contact) {
     const [cx, cy] = view.screen(a);
     const d = contact.at.x < s.position.x ? -1 : 1;
@@ -23390,6 +24233,149 @@ function field(u, g, atmosphere) {
 module.exports = { field, navigation };
 
 },
+"ui/portal.js": function(module, exports, require) {
+const { brush } = require("core/book.js");
+const { CITY_REGION } = require("core/engine.js");
+const { REGIONS, EAST_REGIONS, regionUnlocked } = require("core/world.js");
+const portal = require("core/portal.js");
+const { POLAR_ROUTE } = require("core/sunrise.js");
+const { C, clamp } = require("ui/kit.js");
+const { ring } = require("ui/controls.js");
+const { vista, ribbon } = require("ui/vignettes.js");
+const { art } = require("ui/item-art.js");
+
+// The same compass is drawn on the field and on the construction screen.
+function compass(u, b, x, y, scale, lit, time) {
+  b.at(x,y,scale,()=>{
+    const gold = lit ? '#ffe591' : '#d0bd93', glow = lit ? '#6fffe6' : '#b8c6b8';
+    b.oval(0,6,73,23,'#1c38466b');
+    b.oval(0,3,68,22,'#624735');
+    b.oval(0,0,68,22,gold);
+    b.oval(0,0,64,20,lit ? '#125766' : '#515e5e');
+    const ctx = u.c;
+    ctx.save();
+    ctx.scale(1,.31);
+    ring(u,0,0,54,glow,2);
+    for (let i=0;i<8;i++) {
+      const a = i*Math.PI/4 + time*.00045;
+      const point = (angle,r) => [Math.cos(angle)*r,Math.sin(angle)*r];
+      u.path([point(a-.28,25),point(a,51),point(a+.28,25),point(a,15)],i%2 ? gold : glow,1,true);
+      b.dot(...point(a,59),3,gold);
+    }
+    ctx.restore();
+    for (const d of [-1,1]) {
+      const dx=d*50;
+      b.path('#365065','#233245',2,dx-8,-5,[dx-6,-42],[dx,-51],[dx+6,-42],[dx+8,-5]);
+      b.line(gold,3,dx-8,-12,[dx+8,-12]);
+      b.line(gold,3,dx-7,-37,[dx+7,-37]);
+      b.dot(dx,-46,7,glow);
+      if (lit) u.star(dx,-46,6,'#fffde3');
+    }
+    if (lit) {
+      b.oval(0,-38,44,60,'#4cf6db30');
+      b.oval(0,-39,36,49,'#153e62bd');
+      b.oval(0,-39,31,45,'#62f6d983');
+      for (let i=0;i<18;i++) {
+        const a=i*Math.PI/9+time*.0007;
+        u.star(Math.sin(a)*36,-39+Math.cos(a)*49,i%3===0?5:2,i%2?gold:'#fffef2');
+      }
+    }
+    const cy=-39+Math.sin(time*.003)*4;
+    u.path([[0,cy-22],[15,cy],[0,cy+21],[-15,cy]],gold,1,true);
+    u.path([[0,cy-17],[11,cy],[0,cy+16],[-11,cy]],lit?'#15989b':'#726c66',1,true);
+    u.star(0,cy,9,'#fffce1');
+  });
+}
+
+function fieldPortal(u,g,view,b,k,worldPoint) {
+  const s=g.state, pad=portal.stations[s.region];
+  if (!pad || g.page.wild) return;
+  const [x,y]=view.screen(worldPoint(s.region,pad));
+  if (x < -u.side-65 || x > 455+u.side || y < -30 || y > u.H+95) return;
+  const here=portal.onPad(s);
+  compass(u,b,x,y+3,k/68,s.portalBuilt,s.calm ? 0 : u.now);
+  if (here || !s.portalBuilt) ribbon(u,here?'传送阵': '建传送阵',x,y-k*1.55-8,here?66:80,'#164354ef','#ffe59b',12);
+  u.hit('field-portal',x-k,y-k*1.65-18,2*k,k*2+18,()=>g.approachPortal(s.region),'field');
+}
+
+function arrival(u,g,view,point,k) {
+  const start=g.page.arrival;
+  if (!start || g.state.calm || u.now-start>=950) return;
+  const t=clamp((u.now-start)/950,0,1), [x,y]=view.screen(point);
+  u.c.save();
+  u.c.globalAlpha=1-t;
+  ring(u,x,y-k*.45,k*(.45+1.6*t),'#abffeb',4);
+  for(let i=0;i<20;i++){
+    const a=i*2.4+t*1.2;
+    u.star(x+Math.sin(a)*k*(.3+t*1.55),y+Math.cos(a)*k*.9-t*k*2,3+i%5,i%2?'#ffeb88':'#eefff6');
+  }
+  u.c.restore();
+}
+
+function portalPage(g,p,s) {
+  const built=s.portalBuilt, site=s.region===CITY_REGION && portal.onPad(s);
+  const target=p.target ?? (site ? (regionUnlocked(s,EAST_REGIONS[0]) ? EAST_REGIONS[0] : 0) : CITY_REGION);
+  const r=REGIONS[target], clock=s.calm?0:Date.now();
+  return ['大陆传送阵',built?'已建成 · 免费传送':'星辉主城 · 待建造',u=>{
+    const y=u.y, h=u.flex(built?121:152), b=brush(u.c);
+    const region=built ? target : CITY_REGION;
+    vista(u,16,y,358,h,region,{night:!built || region===CITY_REGION});
+    const scale=Math.min(h/144,1.98);
+    const pulse=p.builtAt && !s.calm ? Math.sin(Math.PI*clamp((clock-p.builtAt)/800,0,1)) : 0;
+    compass(u,b,195,y+h*.78,scale*(1+pulse*.1),built,clock);
+    b.friend(g.leader,61,y+h*.91,Math.min(88,h*.46));
+    u.y+=h+9;
+    if (!built) {
+      const cost=portal.cost;
+      u.title('在星辉广场建造','只需建造一次');
+      u.para('建成后，累计 24 胜可前往珊潮海岸。此后每 3 胜开放一站，36 胜抵达极光冰湾。');
+      ['wood','dust'].forEach((id,i)=>{
+        const x=16+i*183, n=s.post[id], need=cost[id];
+        u.rect(x,u.y,175,60,C.card,10,C.line);
+        art(u,id,x+31,u.y+30,43);
+        u.text((i?'星砂':'木材')+' ×'+need,x+60,u.y+19,16,C.ink,true);
+        u.text(n>=need?'持有 '+n:'还缺 '+(need-n),x+60,u.y+42,13,n>=need?C.teal:C.red,true);
+      });
+      u.y+=73;
+      if (!site) u.actions([['前往星辉主城建造',()=>g.approachPortal(),'green','自动走到阵台，确认后才扣材料','seek-portal']],1,58);
+      else u.actions([['建造 · '+cost.wood+' 木材 + '+cost.dust+' 星砂',portal.canBuild(s)?()=>g.buildPortal(p):null,'green','','build-portal']],1,52);
+      u.para('在野外拾取木材，集齐林口三张邮票可得星砂。建成后可从「旅行」随时打开传送阵。',C.teal,13);
+      return;
+    }
+    u.title('选择目的地','累计 '+s.wins+' 胜');
+    const options=portal.destinations;
+    options.forEach((id,i)=>{
+      const dest=REGIONS[id], open=regionUnlocked(s,id), selected=id===target;
+      const cols=i<2 || i>=5 ? 2 : 3;
+      const {x,w}=u.gridCell(i<2?i:i<5?i-2:i-5,cols,cols);
+      const top=u.y+(i<2?0:i<5?57:151), height=i<2?50:87;
+      u.rect(x,top,w,height,selected?C.pine:C.card,9,selected?C.gold:C.line,selected?2:1);
+      const cx=x+w/2;
+      if(i>=2) {
+        vista(u,x+4,top+4,w-8,40,id,{pic:dest.boss,radius:6,size:39});
+        if(!open) u.rect(x+4,top+4,w-8,40,'#1d314469',6);
+      }
+      u.text(dest.name,cx,top+height-30,15,selected?C.card:C.ink,true,'center');
+      const hint=!open ? '还差 '+(dest.required-s.wins)+' 胜' : !portal.landing(s,id) ? '当前站点'
+        : id===0 ? '林口信箱' : id===CITY_REGION ? '星辉广场' : dest.field.label+' · Lv.'+dest.level;
+      u.text(hint,cx,top+height-12,12,selected?'#ffe49d':open?C.teal:C.red,true,'center',w-8);
+      u.hit('portal-to-'+id,x,top,w,height,()=>{p.target=id;g.invalidate();});
+    });
+    u.y+=247;
+    const ready=portal.landing(s,target);
+    const label=ready?'传送至'+r.name : regionUnlocked(s,target)?'已在本站':r.required+' 胜开放 · 还差 '+(r.required-s.wins)+' 胜';
+    u.actions([[label,ready?()=>{
+      // A second tap on the build button must not also confirm travel.
+      if (!p.builtAt || Date.now()-p.builtAt >= 550) g.teleport(p,target);
+    }:null,'green','','confirm-portal']],1,50);
+    u.para('免费传送不计步。航图可追踪本段目标。',C.teal,13);
+    u.actions([['逐日航图',()=>g.go('travel',{east:true,polar:POLAR_ROUTE.includes(target)}),'mint','','portal-chart']],1,42);
+  }];
+}
+
+module.exports={portalPage,fieldPortal,arrival};
+
+},
 "ui/nursery.js": function(module, exports, require) {
 const N = require("core/nursery.js");
 const { traits, variants } = require("core/post.js");
@@ -23400,37 +24386,11 @@ const { tabs } = require("ui/folio.js");
 const { vista, ribbon } = require("ui/vignettes.js");
 const { albumFrame } = require("ui/postal.js");
 
-// The same shell pattern identifies each egg in the nest, selector and team shortcut.
-function shell(b, n, x, y, size, ready = false) {
-  b.at(x, y, size, () => {
-    b.path(n.color, '#79472f', 1.6, 0, -29, [14,-29,21,-2], [26,24,0,24],
-      [-26,24,-21,-2], [-14,-29,0,-29]);
-    b.path('#fffbea99', null, 0, -19, 6, [-19,-19,-3,-27], [10,-27,15,-4], [18,20,-11,18], [-18,14,-19,6]);
-    b.oval(-9, -16, 3.2, 6.4, '#fffdf1', .54);
-    for (const [dx,dy,r] of [[-15,7,2.4],[11,-12,2],[9,14,2.6],[-6,15,1.7],[16,1,1.4]]) {
-      b.dot(dx,dy,r,n.accent);
-    }
-    if (n.mark === 'sprout') {
-      b.line('#497446',2,0,10,[1,3,-2,-1]);
-      b.oval(-5,-3,6.8,3.6,'#79a855',.62);
-      b.oval(5,-5,7.5,4,'#387953',-.69);
-      b.dot(0,6,3,n.accent);
-    } else if (n.mark === 'flower') {
-      for (let j=0;j<5;j++) {
-        const a = j*Math.PI*.4;
-        b.oval(Math.sin(a)*6,-Math.cos(a)*6,3.6,5,n.accent,a);
-      }
-      b.dot(0,0,3.5,'#ffdd73');
-    } else if (n.mark === 'flame') {
-      b.path(n.accent,null,0,-1,-14,[1,-4,-7,-3],[-8,0,-9,-6],[-14,9,0,10],[15,9,7,-5],[6,1,4,0],[6,-7,-1,-14]);
-      b.path('#ffe469',null,0,0,-3,[10,10,0,10],[-8,8,0,-3]);
-    } else {
-      b.path(n.accent,null,0,0,-13,[5,-6,9,0],[11,10,0,10],[-11,10,-9,0],[-6,-6,0,-13]);
-      b.oval(-4,1,1.7,3,'#cdfff1',.3);
-    }
-    if (ready) b.line('#6b4634',1.7,4,-28,[0,-21],[7,-18],[1,-12],[6,-9]);
-  });
-}
+const { shell } = require("ui/egg-shell.js");
+const shop = require("core/egg-shop.js");
+const counter = require("ui/egg-counter.js");
+const { MOVES } = require("core/moves.js");
+const { requestText } = require("ui/catalog-search.js");
 
 const pairShell = baby => ({
   name: baby ? baby.name + '蛋' : '配对孵蛋',
@@ -23483,14 +24443,17 @@ function nestScene(u, n, ready, hatched, pair) {
 
 function defaultTab(s) {
   if (N.progress(s) === N.HATCH_STEPS) return 'hatch';
-  return N.unlocked(s) && (!s.nursery.egg || s.nursery.pair?.started != null) ? 'pair' : 'hatch';
+  if (N.pairProgress(s) === N.HATCH_STEPS) return 'pair';
+  if (s.nursery.orders.length) return 'room';
+  if (s.nursery.egg) return 'hatch';
+  return s.nursery.pair?.started != null ? 'pair' : 'store';
 }
 
-// Each active nest has its own target, even when both eggs finish on the same step.
+// Each active nest has its own target, even when multiple eggs finish on the same step.
 function fieldEggs(u, g, y) {
   const s = g.state, { egg, pair } = s.nursery;
-  function badge(tab, n, steps) {
-    const ready = steps === N.HATCH_STEPS;
+  function badge(tab, n, steps, goal=N.HATCH_STEPS) {
+    const ready = steps === goal;
     const center = y + 22;
     const sway = ready && !s.calm ? Math.sin(u.now / 95) * 1.5 : 0;
     u.rect(197, y + 5, 118, 37, '#533d2a66', 10);
@@ -23500,12 +24463,18 @@ function fieldEggs(u, g, y) {
       u.text('去破壳', 239, center, 14, C.card, true);
       u.star(231, center - 11, 4, '#ffe693');
     } else {
-      u.text('还差 ' + (N.HATCH_STEPS - steps) + ' 步', 234, center - 5, 12.5, C.pine, true);
-      u.bar(234, center + 6, 60, 5, steps, N.HATCH_STEPS);
+      u.text('还差 ' + (goal - steps) + ' 步', 234, center - 5, 12.5, C.pine, true);
+      u.bar(234, center + 6, 60, 5, steps, goal);
     }
     u.icon('arrow', 304, center, ready ? C.card : C.red, .72);
     u.hit('nest-' + tab, 197, y, 118, 44, () => g.go('nursery', { tab, fromField: true }));
     y += 46;
+  }
+  const orders=s.nursery.orders;
+  if (orders.length) {
+    const next=orders.reduce((a,b)=>shop.left(s,a)<=shop.left(s,b)?a:b);
+    const goal=shop.grades[next.rank].steps;
+    badge('room',counter.pattern(next.rank,next.type),goal-shop.left(s,next),goal);
   }
   if (egg) badge('hatch', N.nestFor(egg.id), N.progress(s));
   if (pair?.started != null) badge('pair', pairShell(), N.pairProgress(s));
@@ -23517,15 +24486,15 @@ function shortcut(u, g, s, y) {
   const n = paired ? pairShell(N.pairInfo(s).baby) :
     N.nestFor(egg?.id) || N.nests.find(a=>!hatched.includes(a.id)) || N.nests[0];
   const steps = paired ? N.pairProgress(s) : N.progress(s);
-  const hint = ready ? '等待破壳' : (paired ? pair?.started != null : egg) ? steps+' / '+N.HATCH_STEPS+' 步' :
-    paired ? '配对孵蛋' : '领取林灵蛋';
+  const hint = ready ? '等待破壳' : s.nursery.orders.length ? '孵化中 ×'+s.nursery.orders.length : (paired ? pair?.started != null : egg) ? steps+' / '+N.HATCH_STEPS+' 步' :
+    paired ? '配对孵蛋' : '购蛋 · 赠蛋';
   u.rect(226,y+3,146,56,'#533d2a73',11);
   u.rect(226,y,146,56,C.card,11,ready?C.red:C.line);
   shell(brush(u.c), n, 250, y+30, .72, ready);
-  u.text('培育屋',274,y+18,16,C.pine,true);
+  u.text('饲育屋',274,y+18,16,C.pine,true);
   u.text(hint,274,y+38,12,C.red,true);
   u.icon('arrow',357,y+26,C.brown,.84);
-  u.hit('培育屋',226,y,146,56,()=>g.go('nursery'));
+  u.hit('饲育屋',226,y,146,56,()=>g.go('nursery'));
 }
 
 function lineRow(u, line, card) {
@@ -23615,7 +24584,7 @@ function incubator(u, g, p, s) {
       if (N.unlocked(s)) p.tab='pair';
       p.scroll=0;
       g.log(species(c.id).name+'从'+n.name+'里孵出来了！');
-      g.go('hatched',{c,fromField:p.fromField});
+      g.go('hatched',{c,start:Date.now(),eggArt:n,fromField:p.fromField});
       g.tone(880,.22);
     },'green','','hatch']]);
   } else if (egg) {
@@ -23664,12 +24633,12 @@ function pairPicker(g,p,s) {
       if (p.group && p.group!=='all' && p.group!==group) continue;
       s[group].forEach((c,i)=>{
         const {uid,trait,coat}=c.mail;
-        const occupied=uid===other, selected=uid===current;
+        const occupied=uid===other, selected=uid===current, banned=!N.canBreed(c);
         const detail=index===0?'幼崽 · '+N.baseForm(c).name:'性格 · '+traits[trait][0]+' / '+traits[trait][1];
         u.row(species(c.id).name+'  Lv.'+c.level,detail+'   ·   '+variants[coat],
-          occupied?null:()=>choose(uid),{
+          occupied || banned?null:()=>choose(uid),{
             pic:c, id:'parent-'+uid, selected,
-            tag: occupied?'另一个位置':selected?'已放入':label+' '+(i+1),
+            tag: banned?'神兽不可配对':occupied?'另一个位置':selected?'已放入':label+' '+(i+1),
             color: occupied?C.sand:C.card
           });
       });
@@ -23717,7 +24686,7 @@ function pairing(u,g,p,s) {
   const steps=N.pairProgress(s), ready=steps===N.HATCH_STEPS;
   nestScene(u,pairShell(baby),ready,false,pair);
   parentSlots(u,g,s,pair);
-  const complete=pair.first && pair.second;
+  const complete=N.canBreed(pair.first) && N.canBreed(pair.second);
   if (complete) {
     const y=u.y, [nature,skill,effect]=traits[trait];
     u.rect(16,y,358,72,C.card,8,C.line);
@@ -23727,6 +24696,8 @@ function pairing(u,g,p,s) {
     u.text(nature+' · '+skill,360,y+21,13,C.red,true,'right');
     u.text(effect,93,y+49,14,C.dim,false,'left',264);
     u.y+=82;
+    const {move,chance}=N.inheritance(pair);
+    u.para('特殊毛色 '+chance+'% · '+(move?'遗传招式 '+MOVES[move].name:'可继承第二只亲代学过的教学招式'),C.teal);
   }
   if (!active) {
     u.actions([[complete?'开始孵蛋  ·  走 '+N.HATCH_STEPS+' 步':'请放入两只林灵',complete?()=>{
@@ -23735,6 +24706,7 @@ function pairing(u,g,p,s) {
       g.log('开始培育'+baby.name+'的蛋。');
     }:null,'green','','start-pair']]);
     u.para('幼崽是第一只林灵的初始形态，性格随第二只。可以选同种的两只，放入后仍能同行和战斗。');
+    u.para('特殊毛色亲代可将幼崽特殊毛色概率从 5% 提至 20%。神兽不能参与新配对。');
     if (s.nursery.egg) u.para('这枚蛋会和最后一枚赠蛋一起累积步数。',C.teal);
     return;
   }
@@ -23749,7 +24721,7 @@ function pairing(u,g,p,s) {
       if (!c) return;
       p.scroll=0;
       g.log(baby.name+'破壳了，继承了'+traits[trait][0]+'的性格！');
-      g.go('hatched',{c,paired:true,fromField:p.fromField});
+      g.go('hatched',{c,paired:true,start:Date.now(),eggArt:pairShell(baby),fromField:p.fromField});
       g.tone(880,.22);
     },'green','','hatch-pair']]);
     return;
@@ -23774,30 +24746,66 @@ function stopPair(g,p,s) {
   }];
 }
 
+function reveal(u,p,s,sp) {
+  const y=u.y, h=u.flex(216), cy=y+h*.51;
+  const t=s.calm ? 1 : Math.min(1,(u.now-p.start)/1200);
+  vista(u,16,y,358,h,N.nestFor(sp.id)?.region ?? s.region,t>=1?{pic:p.c}:{});
+  if (t>=1) return;
+  const b=brush(u.c), special=p.c.mail.coat || sp.rarity==='稀有';
+  b.oval(195,cy+66,58,9,'#23413666');
+  if (t<.48) shell(b,p.eggArt,195+Math.sin(t*63)*t*10,cy,2.3,t>.23);
+  else {
+    const wave=(t-.48)/.52;
+    const k=Math.min(1,wave*2);
+    const size=Math.min(358*.68,h*.74)*(.4+.6*k);
+    u.dot(195,cy,Math.min(h*.47,116)*k,special?'#ffda7685':'#fff3ba7a');
+    for (let i=0;i<16;i++) {
+      const a=i*2.4, r=50+wave*100;
+      const x=195+Math.cos(a)*r, py=cy+Math.sin(a)*r*.57;
+      u.star(x,py,(i%3+3)*Math.sin(wave*Math.PI),special?'#ffe077':'#fffadb');
+      if (wave<.7 && i%2) u.path([[x,py],[x-9,py-4],[x-3,py+7]],p.eggArt.color,1,true);
+    }
+    b.friend(p.c,195,y+h*.87-26*Math.sin(k*Math.PI),size);
+  }
+}
+
 const nurseryPages = {
+  ...counter.pages,
   stopPair,
-  nursery: (g,p,s)=>['培育屋','赠蛋已领 '+N.claimed(s)+' / '+N.nests.length,u=>{
+  nursery: (g,p,s)=>['林灵饲育屋','Lv.'+shop.level(s)+' · 赠蛋 '+N.claimed(s)+'/'+N.nests.length,u=>{
     if (!p.tab) p.tab=defaultTab(s);
     tabs(u,g,'tab',[
-      ['hatch',N.progress(s)===N.HATCH_STEPS?'赠蛋可破壳':'林灵蛋'],
-      ['pair',N.pairProgress(s)===N.HATCH_STEPS?'配对蛋可破壳':'配对孵蛋'],
+      ['store','蛋商店'],
+      ['room',s.nursery.orders.some(e=>!shop.left(s,e))?'孵化室！':'孵化室'],
+      ['hatch',N.progress(s)===N.HATCH_STEPS?'赠蛋！':'赠蛋'],
+      ['pair',N.pairProgress(s)===N.HATCH_STEPS?'配对！':'配对'],
       ['lines','进化手册']
     ]);
-    if (p.tab==='lines') handbook(u,g,p,s);
+    if (p.tab==='store') counter.store(u,g,p,s);
+    else if (p.tab==='room') counter.room(u,g,p,s);
+    else if (p.tab==='lines') handbook(u,g,p,s);
     else if (p.tab==='pair') pairing(u,g,p,s);
     else incubator(u,g,p,s);
   }],
   pairPicker,
-  hatched: (g,p,s)=>['破壳啦！','Lv.5 · '+typeText(p.c),u=>{
+  hatched: (g,p,s)=>['破壳啦！',s.calm || Date.now()-p.start>=580 ? 'Lv.5 · '+typeText(p.c) : '',u=>{
     const sp=species(p.c.id);
-    vista(u,16,u.y,358,u.flex(216),N.nestFor(sp.id)?.region ?? s.region,{pic:p.c});
+    reveal(u,p,s,sp);
+    if (!s.calm && u.now-p.start<580) return;
     u.y+=226+u.extra;
-    u.title('你好，'+sp.name+'！',s.party.includes(p.c)?'已加入同行队伍':'同行已满 · 已送往营地');
+    u.title('你好，'+(p.c.nickname || sp.name)+'！',s.party.includes(p.c)?'已加入同行队伍':'同行已满 · 已送往营地');
+    if (p.c.mail.coat) u.para('特殊毛色 · '+variants[p.c.mail.coat],C.red);
+    if (p.c.taughtMoves?.length) u.para('遗传招式 · '+MOVES[p.c.taughtMoves[0]].name,C.teal);
     if (p.paired) {
       const [nature, skill, effect]=traits[p.c.mail.trait];
       u.title('继承性格 · '+nature,skill);
       u.para(effect,C.teal);
     }
+    u.actions([[p.c.nickname?'修改昵称':'给伙伴起名',()=>requestText(g,'最多 8 个字',value=>{
+      if (g.page!==p || typeof value!=='string') return;
+      p.c.nickname=Array.from(value.trim()).slice(0,8).join('');
+      g.save();
+    },{limit:8,rename:true,optionsTitle:'伙伴昵称',value:p.c.nickname || ''}),'mint','','nickname']],1,42);
     u.para(sp.description,C.ink,16);
     const next = N.ready(s) ? ['还有蛋可破壳', () => {
       g.back();
@@ -23805,12 +24813,206 @@ const nurseryPages = {
       g.page.scroll = 0;
     }, 'mint', '', 'next-egg'] : p.fromField
       ? ['继续探索', () => g.root('explore'), 'mint', '', 'resume-field']
-      : ['回培育屋', () => g.back(), 'mint'];
+      : ['回饲育屋', () => g.back(), 'mint'];
     u.actions([['查看伙伴',()=>{g.back();partnerLink(g,p.c);},'green'], next],2);
   }]
 };
 
 module.exports = { nurseryPages, shortcut, lineRow, fieldEggs };
+
+},
+"ui/egg-shell.js": function(module, exports, require) {
+// The same shell pattern identifies each egg in the nest, selector and team shortcut.
+function shell(b, n, x, y, size, ready = false) {
+  b.at(x, y, size, () => {
+    b.path(n.color, '#79472f', 1.6, 0, -29, [14,-29,21,-2], [26,24,0,24],
+      [-26,24,-21,-2], [-14,-29,0,-29]);
+    b.path('#fffbea99', null, 0, -19, 6, [-19,-19,-3,-27], [10,-27,15,-4], [18,20,-11,18], [-18,14,-19,6]);
+    b.oval(-9, -16, 3.2, 6.4, '#fffdf1', .54);
+    for (const [dx,dy,r] of [[-15,7,2.4],[11,-12,2],[9,14,2.6],[-6,15,1.7],[16,1,1.4]]) {
+      b.dot(dx,dy,r,n.accent);
+    }
+    if (n.mark === 'sprout') {
+      b.line('#497446',2,0,10,[1,3,-2,-1]);
+      b.oval(-5,-3,6.8,3.6,'#79a855',.62);
+      b.oval(5,-5,7.5,4,'#387953',-.69);
+      b.dot(0,6,3,n.accent);
+    } else if (n.mark === 'flower') {
+      for (let j=0;j<5;j++) {
+        const a = j*Math.PI*.4;
+        b.oval(Math.sin(a)*6,-Math.cos(a)*6,3.6,5,n.accent,a);
+      }
+      b.dot(0,0,3.5,'#ffdd73');
+    } else if (n.mark === 'flame') {
+      b.path(n.accent,null,0,-1,-14,[1,-4,-7,-3],[-8,0,-9,-6],[-14,9,0,10],[15,9,7,-5],[6,1,4,0],[6,-7,-1,-14]);
+      b.path('#ffe469',null,0,0,-3,[10,10,0,10],[-8,8,0,-3]);
+    } else {
+      b.path(n.accent,null,0,0,-13,[5,-6,9,0],[11,10,0,10],[-11,10,-9,0],[-6,-6,0,-13]);
+      b.oval(-4,1,1.7,3,'#cdfff1',.3);
+    }
+    if (ready) b.line('#6b4634',1.7,4,-28,[0,-21],[7,-18],[1,-12],[6,-9]);
+  });
+}
+
+module.exports = { shell };
+
+},
+"ui/egg-counter.js": function(module, exports, require) {
+const shop = require("core/egg-shop.js");
+const N = require("core/nursery.js");
+const { TYPES, species } = require("core/engine.js");
+const { variants, all } = require("core/post.js");
+const { brush } = require("core/book.js");
+const { C, typeText } = require("ui/kit.js");
+const { shell } = require("ui/egg-shell.js");
+const { vista } = require("ui/vignettes.js");
+
+const label = type => type === 'all' ? '全属性' : TYPES[type].name+'系';
+const name = e => label(e.type)+' · '+shop.grades[e.rank].name+'蛋';
+const pattern = (rank,type) => ({
+  color: shop.grades[rank].color, accent:TYPES[type]?.color || C.red,
+  mark: ({fire:'flame',water:'drop',leaf:'sprout'})[type] || 'flower'
+});
+const progress = s => {
+  const lv = shop.level(s);
+  return lv === 5 ? '已满级' : '再孵 '+(shop.milestones[lv]-s.nursery.total)+' 枚升级';
+};
+
+function store(u,g,p,s) {
+  const rank = p.rank ?? 0, type = p.type || 'all', grade = shop.grades[rank];
+  const offer = shop.offer(rank,type);
+  const b = brush(u.c);
+  u.title('选评级',s.coins+' 金币');
+  shop.grades.forEach((v,i)=>{
+    const x=17+i*72, y=u.y, on=i===rank;
+    u.rect(x,y,67,100,on?C.pine:C.card,10,on?C.pine:C.line);
+    const lift = on && !s.calm ? Math.sin(u.now/330)*2 : 0;
+    shell(b,pattern(i,type),x+34,y+31+lift,.87);
+    u.text(v.name,x+34,y+64,15,on?C.card:C.ink,true,'center');
+    u.text(v.price+' 金',x+34,y+85,12,on?'#ffe18a':C.dim,true,'center');
+    if (v.level > shop.level(s)) {
+      u.rect(x+29,y+2,36,17,C.brown,6);
+      u.text('Lv.'+v.level,x+47,y+10,11,C.card,true,'center');
+    }
+    u.hit('grade-'+i,x,y,67,100,()=>{p.rank=i;g.invalidate();});
+  });
+  u.y+=108;
+  u.title('选属性 · 主副属性均可','指定属性不加价');
+  shop.types.forEach((id,i)=>{
+    const {x,w}=u.gridCell(i,shop.types.length,5,5);
+    const y=u.y+Math.floor(i/5)*45, on=type===id, ink=TYPES[id]?.color || C.pine;
+    u.rect(x,y,w,40,on?C.pine:C.card,9,on?C.pine:C.line);
+    u.dot(x+12,y+20,5,ink);
+    u.text(id==='all'?'不限':TYPES[id].name,x+w*.58,y+20,14,on?C.card:C.ink,true,'center');
+    u.hit('element-'+id,x,y,w,40,()=>{p.type=id;g.invalidate();});
+  });
+  u.y+=186;
+  if (!offer) {
+    const available=shop.grades.filter((_,i)=>shop.offer(i,type)).map(v=>v.name);
+    u.title(name({rank,type})+' · 无货');
+    u.para('该属性可选评级为'+available.join('、')+'。请切换评级或选择「不限」。',C.red);
+    return;
+  }
+  const why=shop.blocked(s,rank,type);
+  u.title(name(offer),grade.steps+' 步 · '+offer.choices.length+' 种');
+  u.para('稀有林灵 '+grade.rare+'%　特殊毛色 '+grade.coat+'%',C.teal);
+  u.actions([['查看概率与购买  ·  '+grade.price+' 金币',()=>g.go('eggOffer',{rank,type}),'green','','preview-egg']]);
+  if (why) u.para(why+' · '+progress(s),C.red);
+  u.para('每枚蛋随机孵出一只初始形态的林灵。神兽与守护者不出售。');
+}
+
+function checkout(g,p,s) {
+  const {rank,type}=p, item=shop.offer(rank,type), {grade,choices}=item;
+  return [name(item),s.coins+' 金币',u=>{
+    const y=u.y;
+    vista(u,16,y,358,112,0);
+    const b=brush(u.c);
+    b.oval(195,y+90,44,10,'#62472a88');
+    shell(b,pattern(rank,type),195,y+58,1.37);
+    u.y+=120;
+    u.title(grade.steps+' 步破壳 · Lv.5','特殊毛色 '+grade.coat+'%');
+    const reason=shop.blocked(s,rank,type);
+    u.actions([
+      ['重新挑选',()=>g.back(),'soft','','change-egg'],
+      [reason || '确认购买 · '+grade.price+' 金币', reason ? null : ()=>{
+        if (g.page!==p || !shop.buy(s,rank,type)) return;
+        g.back();
+        g.page.tab='room';
+        g.page.scroll=0;
+        g.log('花费 '+grade.price+' 金币，'+name(item)+'已入巢。');
+        g.tone(660,.18);
+      },'green','','confirm-egg']
+    ],2);
+    u.title('可能孵出的林灵','共 '+choices.length+' 种 · 概率取近似值');
+    choices.forEach(({id,chance})=>{
+      const sp=species(id);
+      u.row(sp.name,typeText(id)+' · '+sp.rarity,null,{pic:id,tag:Number(chance.toFixed(2))+'%'});
+    });
+  }];
+}
+
+function room(u,g,p,s) {
+  const {orders,total}=s.nursery, count=shop.capacity(s);
+  u.title('孵化槽 '+orders.length+' / '+count,'木材 ×'+s.post.wood);
+  orders.forEach((egg,i)=>{
+    const y=u.y, steps=shop.left(s,egg), max=shop.grades[egg.rank].steps;
+    u.rect(16,y,358,86,C.card,10,C.line);
+    const sway=s.calm ? 0 : Math.sin(u.now/(steps?450:85)+i)*2;
+    shell(brush(u.c),pattern(egg.rank,egg.type),55+sway,y+43,1.03,!steps);
+    u.text(name(egg),94,y+23,16,C.pine,true);
+    u.text(steps?'还差 '+steps+' 步':'可以破壳了',94,y+48,14,C.red,true);
+    u.bar(94,y+64,141,7,max-steps,max);
+    if (!steps) {
+      u.button(246,y+15,117,56,'去破壳',()=>{
+        if (g.page!==p) return;
+        const c=N.hatchOrder(s,egg);
+        if (!c) return;
+        p.scroll=0;
+        g.log(name(egg)+'破壳了，欢迎'+species(c.id).name+'！');
+        g.go('hatched',{c,fromField:p.fromField,start:Date.now(),eggArt:pattern(egg.rank,egg.type)});
+        g.tone(880,.22);
+      },'green','','open-egg-'+i);
+    } else {
+      const can=!egg.boost && s.post.wood>=2;
+      u.button(246,y+15,117,56,egg.boost?'已暖巢':'暖巢 −'+Math.min(10,steps)+' 步',can?()=>{
+        if (g.page===p && shop.warm(s,egg)) g.log('暖巢用去 2 木材，孵化加快了。');
+      }:null,'yellow',egg.boost?'每枚限一次':'消耗 2 木材','warm-'+i);
+    }
+    u.y+=96;
+  });
+  if (orders.length<count) u.actions([['＋  挑选林灵蛋',()=>{
+    p.tab='store';p.scroll=0;g.invalidate();
+  },'mint','','shop-more']]);
+  if (orders.length) u.actions([['回地图散步',()=>g.root('explore'),'green','','walk-orders']]);
+  u.title('累计孵化 '+total+' 枚',progress(s));
+  u.actions([['孵化记录',()=>g.go('births'),'soft'],['升级奖励',()=>g.go('nestLevels'),'soft']],2);
+  u.para('赠蛋、配对蛋和商店蛋同时累计步数。每孵出一只伙伴都能提升饲育屋进度。');
+}
+
+const pages = {
+  eggOffer:checkout,
+  nestLevels:(g,p,s)=>['升级奖励',progress(s),u=>{
+    ['普通蛋、精选蛋与第一个孵化槽','优质蛋与第二个孵化槽','稀有蛋','第三个孵化槽','神秘蛋 · 必出特殊毛色'].forEach((desc,i)=>{
+      u.row('Lv.'+(i+1)+'  ·  累计孵化 '+shop.milestones[i]+' 枚',desc,null,
+        {tag:shop.level(s)>i?'已开放':'未开放',selected:i+1===shop.level(s)});
+    });
+  }],
+  births:(g,p,s)=>['孵化记录','最近 30 枚',u=>{
+    const members=new Map(all(s).map(c=>[c.mail.uid,c]));
+    const who=id=>members.get(id)?.nickname || species(members.get(id)?.id)?.name || '已离队';
+    if (!s.nursery.records.length) u.para('孵出第一只伙伴后，这里会留下它的破壳记录。');
+    for (const r of s.nursery.records) {
+      const c=members.get(r.uid);
+      const detail=r.parents?'亲代 · '+r.parents.map(who).join(' × '):'初始形态 · '+species(r.id).name;
+      u.row(who(r.uid)+(c?' · '+variants[c.mail.coat]:''),detail,c?()=>{
+        const group=s.party.includes(c)?'party':'storage';
+        g.go('partner',{c,group,i:s[group].indexOf(c)});
+      }:null,{pic:c || r.id,tag:r.source,id:'birth-'+r.uid});
+    }
+  }]
+};
+
+module.exports = {store, room, pages, pattern};
 
 },
 "ui/wild-view.js": function(module, exports, require) {
@@ -23900,6 +25102,7 @@ module.exports = { choices, marker };
 },
 "ui/battle.js": function(module, exports, require) {
 const guardian = require("core/guardian.js");
+const held = require("core/held-effects.js");
 const { albumFrame, linen, airmail, strip } = require("ui/postal.js");
 const { commands, moveKey } = require("ui/commands.js");
 const { tabs, turner } = require("ui/folio.js");
@@ -24088,8 +25291,14 @@ function field(u, g, b, y, h) {
     ctx.restore();
     const highlight = c === active || (!ally && b.menu === 'aim' && c.hp);
     albumFrame(u, px, boxY, boxW, boxH, highlight);
-    u.text(name(c), px + 11, boxY + 16, duo ? 13.5 : 15, C.ink, true, 'left', 97);
-    u.text('Lv. ' + c.level, px + boxW - 11, boxY + 16, 12, C.dim, true, 'right');
+    const limited = held.limited(c.heldItem);
+    u.text(name(c), px + 11, boxY + 16, duo ? 13.5 : 15, C.ink, true, 'left', limited ? 60 : 97);
+    if (limited) {
+      u.rect(px + 73, boxY + 6, 46, 20, a.heldUsed ? '#e1d8c4' : '#d6edcb', 8);
+      art(u, c.heldItem, px + 83, boxY + 16, 18);
+      u.text(a.heldUsed ? '已用' : '可用', px + 104, boxY + 16, 11, a.heldUsed ? C.dim : C.pine, true, 'center');
+    }
+    u.text('Lv. ' + c.level, px + boxW - 11, boxY + 16, 12, C.dim, true, 'right', limited ? 33 : 47);
     const hpY = boxY + (duo ? 29 : 44);
     const barW = boxW - (duo ? 86 : 22);
     u.hp(c, px + 11, hpY, barW, hp);
@@ -24275,6 +25484,11 @@ function menu(u, g, b, ally) {
       }
     } else {
       const members = b.doubles ? [...b.allies, ...b.foes] : [ally, ...b.enemyTeam];
+      for (const c of s.party) {
+        if (!held.limited(c.heldItem)) continue;
+        u.title(name(c) + ' · ' + ITEMS[c.heldItem].name,
+          b.actors.get(c).heldUsed ? '本场已触发' : '本场可触发一次');
+      }
       party(
         u,
         members,
@@ -24490,6 +25704,7 @@ module.exports = {
 
 },
 "ui/overture.js": function(module, exports, require) {
+const { relicEntrance } = require("ui/relic-entrance.js");
 const { species, TYPES } = require("core/engine.js");
 const { portrait } = require("core/portraits.js");
 const { landscape } = require("ui/landscape.js");
@@ -24506,6 +25721,7 @@ function entrance(u, g, b) {
   if (!intro || intro.phase || g.state.calm) return false;
   const t = unit((u.now - intro.start) / intro.duration);
   if (t >= 1) return false;
+  if (b.ruin?.awakening && !b.ruinGuard) return relicEntrance(u,g,b,t);
   const sp = species(b.enemy.id), color = TYPES[sp.type].color;
   const h = u.H - u.top - u.bottom, y = u.top + h * .44, r = Math.min(138, h * .211);
   const reveal = 1 - (1 - unit((t - .12) / .4)) ** 3;
@@ -24652,6 +25868,113 @@ function finale(u,g) {
 module.exports = { entrance, seal, responses, finale, light };
 
 },
+"ui/relic-entrance.js": function(module, exports, require) {
+const { species } = require("core/engine.js");
+const { portrait } = require("core/portraits.js");
+const { eastBattle } = require("ui/east-battle.js");
+const { ring } = require("ui/controls.js");
+const { clamp, typeText } = require("ui/kit.js");
+
+const tau = Math.PI * 2;
+const unit = x => clamp(x, 0, 1);
+const ease = x => 1 - (1 - unit(x)) ** 3;
+
+// The hand settles on the sixth mark, echoing the second puzzle.
+function sundial(u, r, t, glow) {
+  const c = u.c;
+  ring(u,0,0,r,'#ff962c',6);
+  ring(u,0,0,r*.94,glow,1.5);
+  c.save();
+  for (let i = 0; i < 12; i++) {
+    c.rotate(tau/12);
+    const lit = i < t*36;
+    u.path([[-5,-r],[0,-r-17],[5,-r],[0,-r+11]],lit ? glow : '#ab572e',1,true);
+    for (let j = 1; j <= 4; j++) {
+      const a = j*tau/60;
+      u.path([[Math.sin(a)*r,-Math.cos(a)*r],[Math.sin(a)*(r+5),-Math.cos(a)*(r+5)]],glow,1.5);
+    }
+  }
+  c.restore();
+  c.save();
+  c.rotate(ease(t/.38)*tau*1.5);
+  u.path([[-9,0],[0,-r*.94],[9,0],[0,32]],glow,1,true);
+  u.dot(0,0,12,'#ff9221');
+  u.dot(0,0,7,'#fff7be');
+  c.restore();
+}
+
+function skyWings(u, r, t, glow) {
+  for (const d of [-1,1]) {
+    const points = [[0,-.55],[.3,-.94],[.56,-.75],[1.05,-.92],[.91,-.38],[1.12,.05],[.73,.58]];
+    points.forEach(([x,y],i) => {
+      const f = unit(t*20-i);
+      if (!f) return;
+      const px = d*x*r, py = y*r;
+      if (i) {
+        const [a,b] = points[i-1];
+        u.path([[d*a*r,b*r],[d*r*(a+(x-a)*f),r*(b+(y-b)*f)]],glow,1.7);
+      }
+      u.star(px,py,f*(7+3*Math.cos(t*15+i)),i%2 ? '#fff8bb' : glow);
+    });
+    for (let j=0;j<14;j++) {
+      const x = d*(42+j*11), y = -r*(.34+.12*Math.cos(t*7+j*.42));
+      u.path([[x,y+12],[x+d*25,y-r*.66],[x+d*32,y-r*.6],[x+d*9,y]],'#49ffdc29',1,true);
+    }
+  }
+}
+
+function relicEntrance(u,g,b,t) {
+  const c = u.c, sp = species(b.enemy.id);
+  const sun = b.ruin.awakening === 'dial', glow = sun ? '#ffe79d' : '#9bfff4';
+  const h = u.H-u.top-u.bottom, cy = u.top+h*.44, r = Math.min(132,h*.195);
+  eastBattle(u,g.state.region,0,u.H);
+  const shade = c.createLinearGradient(0,0,0,u.H);
+  shade.addColorStop(0,'#101b35');
+  shade.addColorStop(.46,sun ? '#79340f75' : '#14295985');
+  shade.addColorStop(1,'#0c1932');
+  u.rect(0,0,390,u.H,shade);
+  c.save();
+  c.translate(195,cy);
+  if (sun) sundial(u,r,t,glow);
+  else skyWings(u,r,t,glow);
+  const wave = unit((t-.38)*3);
+  if (wave > 0 && wave < 1) {
+    c.save();
+    c.globalAlpha *= 1-wave;
+    ring(u,0,0,r*(.7+wave),glow,6);
+    ring(u,0,0,r*(.6+wave),glow,2);
+    c.restore();
+  }
+  for (let i=0;i<34;i++) {
+    const f = (i*.618+t*1.38)%1;
+    const x = 177*Math.sin(i*9+f*.6), y = (sun ? -1 : 1)*r*(f-.5)*3;
+    if (sun) u.path([[x,y],[x+6,y-10]],glow,2);
+    else u.star(x,y,5*Math.sin(f*Math.PI),glow);
+  }
+  const reveal = ease((t-.21)/.24);
+  if (reveal > 0) {
+    const size = r*reveal*(1.86+.08*Math.sin(wave*Math.PI));
+    const y = (1-reveal)*r*(sun ? -1 : 1)+Math.sin(t*tau*2)*(sun ? 1 : 7);
+    portrait(c,sp,-size/2,y-size/2,size,size,false,0,t<.38?'#182442':null,t*tau*2);
+  }
+  c.restore();
+  u.text(b.ruin.name,195,cy-r-79,21,glow,true,'center');
+  u.text(sun?'日 晷 归 位':'群 星 连 翼',195,cy-r-46,14,'#fffae2',true,'center');
+  const y = cy+r+57;
+  for (const d of [-1,1]) {
+    u.path([[195+74*d,y],[195+147*d,y]],glow,1.5);
+    u.star(195+148*d,y,7,glow);
+  }
+  u.text(t<.38 ? '？？？' : sp.name,195,y,29,'#fff5d4',true,'center');
+  if (t>=.38) u.text('Lv. '+b.enemy.level+'   ·   '+typeText(b.enemy),195,y+39,16,glow,true,'center');
+  u.text('轻触迎战',195,u.H-u.bottom-33,14,'#fff5d4',true,'center');
+  u.hit('skip-boss',0,0,390,u.H,()=>{ delete b.intro; },'overlay');
+  return true;
+}
+
+module.exports = { relicEntrance };
+
+},
 "ui/duet.js": function(module, exports, require) {
 const { linen, airmail, stitch, C } = require("ui/postal.js");
 const { landscape, platform } = require("ui/landscape.js");
@@ -24778,131 +26101,6 @@ function duet(u, g, b) {
 module.exports = { duet };
 
 },
-"ui/east-battle.js": function(module, exports, require) {
-// One cached illustration at a time, in the same design space as the forest battle stage.
-const { brush, noise } = require("core/book.js");
-let cache;
-
-function scenery(region) {
-  const canvas = wx.createCanvas();
-  canvas.width = 780;
-  canvas.height = 840;
-  const c = canvas.getContext('2d');
-  c.scale(2, 2);
-  const { path, oval, dot, line, flower } = brush(c);
-  const coast = region === 9, crater = region === 10;
-  function wash(y, to, ...colors) {
-    const grad = c.createLinearGradient(0, y, 0, to);
-    colors.forEach((col,i) => grad.addColorStop(i/(colors.length-1),col));
-    c.fillStyle = grad;
-    c.fillRect(0,y,390,to-y);
-  }
-  const sky = coast ? ['#116984','#55bec8','#fff3c2'] :
-    crater ? ['#462444','#ca5151','#ffd374'] : ['#67569f','#d498c5','#ffe3bd'];
-  wash(0,244,...sky);
-  for (const [r,a] of [[85,'1c'],[61,'2e'],[44,'4d'],[34,'ed']])
-    dot(crater ? 97 : 275,131,r,'#fff2b2'+a);
-  for (let i=0;i<26;i++) {
-    const x=390*noise(i,7), y=45+noise(i,4)*130, w=15+noise(i,1)*58;
-    path('#ffefdb4d',null,0,x-w,y,[x-12,y-3],[x+7,y-13,x+18,y-3],[x+w,y]);
-  }
-  // Distant headlands, a sliver of light on the horizon and a colour-matched foreground.
-  for (let row=0;row<2;row++) {
-    for (let i=0;i<6;i++) {
-      const x=84*i-18+row*24, y=204+row*28;
-      const peak=132+noise(i,region+row)*48+row*17;
-      const cliff = coast ? ['#4c98a3','#2d7586'] : crater ? ['#963c4d','#662e43'] : ['#9b81b2','#726899'];
-      path(cliff[row],null,0,x-91,y,[x-49,peak+30,x,peak],[x+26,peak+7],[x+85,y]);
-    }
-  }
-  if (coast) {
-    wash(210,321,'#56c3c7','#158aa2','#b3f0da');
-    for (let i=0;i<115;i++) {
-      const x=noise(i,8)*390, y=noise(i,9)*105+212;
-      oval(x,y,noise(i,4)*16+3,.9,Math.abs(x-275)<35?'#ffefaec4':'#edffff66');
-    }
-    for (const [x,y,k] of [[68,222,.72],[206,234,1],[320,237,.56]]) {
-      c.save();c.translate(x,y);c.scale(k,k);
-      path('#814836',null,0,-19,0,[21,0],[12,6],[-12,6]);
-      line('#623d37',1.6,0,-43,[0,0]);
-      path('#fff5d4',null,0,2,-40,[4,-20,21,-4],[2,-4]);
-      path('#ffad69',null,0,-2,-30,[-4,-15,-16,-5],[-2,-5]);
-      oval(0,8,21,1.5,'#f9ffcb7a');c.restore();
-    }
-    path('#fffcdf',null,0,0,272,[160,309,390,273],[390,345],[0,345]);
-    path('#ffe2a7',null,0,0,282,[156,315,390,282],[390,345],[0,345]);
-    wash(327,420,'#ffe2a7','#d49f6e','#408a83');
-  } else if (crater) {
-    path('#462337',null,0,13,249,[113,200,169,129],[221,129],[264,200,384,249]);
-    path('#8e3840',null,0,169,129,[157,181,70,239],[146,232],[186,135]);
-    path('#ff6232',null,0,169,129,[221,129],[244,167],[217,153],[236,181],[208,163],
-      [195,202],[189,155],[152,197],[174,152],[132,173]);
-    oval(195,129,27,5,'#ffcc57');oval(195,129,18,3,'#fff5ab');
-    for(let i=0;i<7;i++)dot(194+i*7,112-i*10,7+i*2,'#ffdfa150');
-    wash(237,310,'#ed5032','#ffaf48','#ff7131');
-    for(let i=0;i<48;i++)oval(noise(i,2)*390,240+noise(i,4)*56,noise(i,6)*29,1.7,'#ffde6c90');
-    path('#853a43',null,0,0,267,[76,283],[147,271],[238,286],[319,271],[390,278],[390,330],[0,330]);
-    wash(304,420,'#853a43','#552d3b','#241e32');
-    for(let i=0;i<10;i++){
-      const x=44*i;
-      line('#ff7d35',2,x,405,[x+24,388],[x+7,383],[x+45,369]);
-      line('#ed4937',1,x+18,388,[x+45,394]);
-    }
-  } else {
-    wash(224,420,'#ac90ce','#fff1cc','#628f89');
-    for (let j=0;j<3;j++)for(let i=0;i<18;i++) {
-      const x=i*26-20, y=207+j*30+noise(i,j)*20;
-      oval(x,y,32,16+noise(j,i)*14,['#d0bbe0','#f6dbea','#fff3e4'][j]);
-    }
-    for(const [x,y,k] of [[74,165,.58],[305,188,.74],[184,218,.9]]){
-      c.save();c.translate(x,y);c.scale(k,k);
-      path('#554976',null,0,-36,0,[3,35],[37,0]);
-      oval(0,0,37,7,'#82bc95');
-      line('#684565',6,0,0,[-7,-20],[4,-31]);
-      for(let i=0;i<7;i++)dot(Math.cos(i)*14-4,Math.sin(i)*10-28,11,i%2?'#ffacc5':'#ffd2da');
-      c.restore();
-    }
-    path('#8cc698',null,0,0,280,[190,310,390,276],[390,349],[0,349]);
-    wash(315,420,'#8cc698','#387c77','#2c435a');
-  }
-  for (let i=0;i<88;i++) {
-    const x=noise(i,13)*390, y=346+noise(i,20)*74-Math.abs(x-195)*.16;
-    if (crater) {
-      const h=noise(i,10)*16+3;
-      path('#372437',null,0,x-h,y,[x-h*.45,y-h],[x+h*.3,y-h*.82],[x+h,y]);
-      line('#b55547',1,x-h,y,[x-h*.45,y-h],[x+h*.3,y-h*.82]);
-    } else if(coast){
-      oval(x,y,1+noise(i,5)*3,1.4,i%3?'#9e5b4255':'#fff7ca');
-      if (x<34 || x>357) {
-        const k=5+noise(i,1)*9;
-        line('#ec755c',4,x,y,[x,y-3*k]);
-        line('#ffa276',3,x-k,y-2*k,[x-k,y,x+k,y-k],[x+k,y-2*k]);
-        dot(x,y-3*k,2.4,'#ffefb8');
-      }
-    } else {
-      line('#37675b',1.5,x,y,[x+4,y-10]);
-      flower(x+4,y-10,1+noise(i,2)*2.5,['#ff84ad','#ffe885','#fae1ff'][i%3]);
-    }
-  }
-  return canvas;
-}
-
-function eastBattle(u, region, y, h) {
-  if (!cache || cache.region !== region) cache = {region, image: scenery(region)};
-  u.c.drawImage(cache.image,0,y,390,h);
-  if (u.g.state.calm) return;
-  // Bubbles and embers float up, petals drift down.
-  const t = u.now / 10500;
-  for(let i=0;i<19;i++){
-    const f=(noise(i,47)+t*(.6+noise(i,8)))%1;
-    const x=390*noise(i,12)+8*Math.sin(i+f*7);
-    const py=y+h*(region===11?f:1-f);
-    u.dot(x,py,1+noise(i,17)*1.5,region===11?'#ffdaef':region===10?'#ffce62':'#fbfff4aa');
-  }
-}
-module.exports = {eastBattle};
-
-},
 "core/move-effects.js": function(module, exports, require) {
 const { projectile, flourish } = require("core/starter-effects.js");
 const {lettering}=require("core/lettering.js");
@@ -24916,11 +26114,11 @@ const {
 // Each move pairs a motion with its own motif. The final digit sets the density.
 const scores = {
   volley: 'mudshot:●2 leafdart:❧3 ember:♦3 waterpulse:◍3 frostchip:❅3 venomshot:●4 fairydust:✦5 needlelance:➤2 poisonsting:➤4 psypulse:◉2 wisptouch:♢2 sig_cloudpost:✉2 sig_bellpost:✉1 sig_terrabear:✊2 sig_astralowl:✧3',
-  cut: 'sig_cirruscrane:❅2 sig_kilnlynx:♨4 sig_furrowmole:╱2 swiftcut:╱2 airslice:⌁2 twingust:❯2 flameclaw:♨3 shadeclaw:☾3 steelclaw:◆3 twinclaw:╱4 iceshard:❅2 sig_galekit:≋2 sig_thunderlynx:ϟ3 sig_moonwolf:☾2 sig_curtaincall:♦2 sig_glowmantis:✧2',
+  cut: 'sig_starplume:❄4 sig_cirruscrane:❅2 sig_kilnlynx:♨4 sig_furrowmole:╱2 swiftcut:╱2 airslice:⌁2 twingust:❯2 flameclaw:♨3 shadeclaw:☾3 steelclaw:◆3 twinclaw:╱4 iceshard:❅2 sig_galekit:≋2 sig_thunderlynx:ϟ3 sig_moonwolf:☾2 sig_curtaincall:♦2 sig_glowmantis:✧2',
   impact: 'sig_forgehorn:▲3 crustbump:▰2 tackle:✴1 rushcrash:✴4 quickstrike:»2 jab:✊1 laststand:✊3 doublekick:✦2 peakstrike:◆4 flamekick:♨2 rivetbash:⬢3 rockslam:◆3 pincerstrike:⋔2 dragonfang:▼3 shadowfang:▼2 venomfang:▼4 bugbite:⌄2 sig_quilthill:▧2 sig_crownbeetle:♜3 sig_prismdrake:◇2 sig_wyrmkit:▱3 sig_anchorcrab:⚓2 sig_blazehare:♦2',
   vine: 'vinewhip:❧2 snarewhip:✣3 tideslam:◈3 sig_tidesteed:♢2 sig_stormouse:ϟ2',
   drain: 'sig_halobloom:✿6 sig_springwell:◈4 drainbloom:❧4 soultap:♢3 sig_fernkit:❧2 sig_grovefox:❀3 sig_verdantfox:✿5 sig_duskbell:☾3 sig_duskbat:▼3 sig_ferryheron:♢4 sig_dreamoracle:✧4 sig_bloomfairy:✿4 sig_silkmoth:❧3 petalchime:♫3',
-  quake: 'sig_reefwarden:◈2 earthstep:▰2 earthshatter:ϟ4 earthsong:▲5 rockfall:◆4 pebble:◆1 sig_terracoil:❧2',
+  quake: 'sig_sunmane:☀6 sig_reefwarden:◈2 earthstep:▰2 earthshatter:ϟ4 earthsong:▲5 rockfall:◆4 pebble:◆1 sig_terracoil:❧2',
   bolt: 'spark:ϟ2 thunderbolt:ϟ3 staticfield:⊕3 twinflash:ϟ4 thunderstorm:ϟ5 skywrath:✴5 sig_stormglider:»2 sig_boltkit:✧2 sig_stormpuff:☁4',
   beam: 'forestfinale:☀4 astralray:✦3 bluejudgment:◉4 skyfire:✶4 dragonbreath:◇3 sig_emberdrake:♨3 sig_flaresalam:♛3 sig_sunhare:☀3',
   spiral: 'hypnosis:◎3 dreamripple:◌3 whirlpool:◈4 dragondance:♢3 skycyclone:≋5 gust:≋2 nightdance:☾2 tempest:❯4 sig_tempestray:≋3 sig_iceveilfox:❅3 eclipse:◐4',
@@ -25047,6 +26245,25 @@ function drawMoveEffect(ctx, w, h, a, foe, moveId, result, t) {
         if (i % 2 === 0) mark(...point(radius,0), 19, 0);
       }
       ctx.restore();
+    }
+    if (moveId === 'sig_sunmane') {
+      const radius = 23+12*beat;
+      ring(x,y,radius,radius,'#ffb531');
+      for (let i=0;i<12;i++) {
+        const angle=i*tau/12+t*3;
+        const ray=d=>[x+d*Math.cos(angle)*size,y+d*Math.sin(angle)*size];
+        line([ray(radius*.6),ray(radius*1.3)],3,'#ffed86');
+      }
+    } else if (moveId === 'sig_starplume') {
+      for(const side of [-1,1]) {
+        const trail = [];
+        for(let j=0;j<=12;j++) {
+          const f=p*j/12;
+          trail.push([mix(a.x,b.x,f),mix(a.y,b.y,f)+side*45*size*Math.sin(f*Math.PI)]);
+        }
+        line(trail,6,side===1?'#99e6ff':'#9fffe0');
+        line(trail,1.8,'#fff');
+      }
     }
     const starterShot = ['leafdart', 'ember', 'waterpulse', 'tackle'].includes(moveId);
     if (starterShot) {
@@ -25343,7 +26560,7 @@ const {
 } = require("core/moves.js");
 const { ITEMS, itemCount, canUseItem, setHeldItem } = require("core/items.js");
 const { MACHINES, unlocked, teach, savePreset, applyPreset, membersById } = require("core/training.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint } = require("core/world.js");
 const { FIELD_STOPS } = require("core/field.js");
 
 const {
@@ -25367,7 +26584,7 @@ const groups = [
   ['party', '同行伙伴'],
   ['storage', '营地伙伴']
 ];
-const nameOf = (c) => species(c.id).name;
+const nameOf = (c) => c.nickname || species(c.id).name;
 const method = (rule) => (rule.item ? ITEMS[rule.item].name : 'Lv. ' + rule.level);
 const itemList = Object.keys(ITEMS);
 
@@ -25772,7 +26989,7 @@ const collections = {
       const study = () => {
         if (locked) {
           const region = lesson.gym.region;
-          if (!regionUnlocked(s, region)) return g.notify('还需 ' + (REGIONS[region].required - s.wins) + ' 场胜利。');
+          if (!regionUnlocked(s, region)) return g.notify(lockHint(s,region));
           if (region !== s.region || g.inRift()) g.travel(region);
           return g.route(lesson.source, region, 'formal');
         }
@@ -25964,7 +27181,7 @@ const collections = {
             ? [
                 {
                   label: stop.merchant,
-                  hint: regionUnlocked(s, i) ? REGIONS[i].name : '需 ' + REGIONS[i].required + ' 胜',
+                  hint: regionUnlocked(s, i) ? REGIONS[i].name : lockHint(s,i),
                   illustrate: (x, y, w, h) => vista(u, x, y, w, h, i, { house: true }),
                   fn: regionUnlocked(s, i) ? () => g.route('merchant', i) : null
                 }
@@ -26157,7 +27374,7 @@ const { search } = require("ui/catalog-search.js");
 const A = require("core/catalog.js");
 const { C, clamp, typeText } = require("ui/kit.js");
 const { SPECIES, TYPES, species, evolutionOptions } = require("core/engine.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint } = require("core/world.js");
 const { variants } = require("core/post.js");
 const { ITEMS } = require("core/items.js");
 const { trackedAnimal, approach } = require("core/forage.js");
@@ -26536,7 +27753,7 @@ function entry(g, p, s) {
       u.title('寻找线索', areas.length ? areas.length + ' 处栖息地' : '通过进化获得');
       const egg = nestFor(id);
       if (egg && !s.nursery.hatched.includes(id)) {
-        u.row('培育屋 · ' + egg.name, s.nursery.egg ? '查看正在孵化的林灵蛋' : '免费领取，散步孵化',
+        u.row('饲育屋 · ' + egg.name, s.nursery.egg ? '查看正在孵化的林灵蛋' : '免费领取，散步孵化',
           () => g.go('nursery', { tab: 'hatch', choice: id }), { id: 'visit-nursery', tag: '孵蛋' });
       }
       if (sp.from) {
@@ -26557,7 +27774,7 @@ function entry(g, p, s) {
           return {
             label: r.name,
             hint: !unlocked
-              ? '还差 ' + (r.required - s.wins) + ' 胜'
+              ? lockHint(s, region)
               : kind === 'grass'
                 ? here
                   ? '发现踪迹 · 带路'
@@ -26812,7 +28029,7 @@ const { stamp, check } = require("ui/postal.js");
 const { art } = require("ui/item-art.js");
 const { C, clamp } = require("ui/kit.js");
 const { CITY_REGION, species, maxHP } = require("core/engine.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint, needsPortal } = require("core/world.js");
 const { CITY, TRAINERS } = require("core/city.js");
 const {
   GYMS, LEAGUE_BADGES_REQUIRED, FULL_SET_NECTAR, LEAGUE_ROUNDS, venueInRegion, venueOpponent
@@ -26863,13 +28080,13 @@ function stationStamps(u, g, s) {
     if (earned) check(u, x + w - 11, y + 12);
     else if (!open) {
       u.rect(x + w - 32, y + 3, 29, 17, C.dim, 4);
-      u.text(REGIONS[region].required + '胜', x + w - 17.5, y + 12, 11, C.card, true, 'center');
+      u.text(needsPortal(s,region) ? '建阵' : REGIONS[region].required + '胜', x + w - 17.5, y + 12, 11, C.card, true, 'center');
     }
     if (region === s.region) u.icon('pin', x + 12, y + 14, C.red, 0.8);
     u.text(gym.badge, cx, y + 57, 13, C.ink, true, 'center', w - 6);
     u.text(REGIONS[region].name, cx, y + 74, 11.5, C.dim, false, 'center', w - 6);
     u.hit('stamp-' + leader.id, x, y, w, 88, () => {
-      if (!open) return g.notify(REGIONS[region].name + '还需 ' + (REGIONS[region].required - s.wins) + ' 场胜利。');
+      if (!open) return g.notify(lockHint(s,region));
       if (region === s.region) return g.notify('已在' + gym.name + '。');
       g.travel(region);
       return g.route('venue', region);
@@ -26877,7 +28094,7 @@ function stationStamps(u, g, s) {
     if (i % cols === cols - 1 || i === GYMS.length - 1) u.y += 98;
   });
   const summary = '任意 ' + LEAGUE_BADGES_REQUIRED + ' 枚可参赛。集齐本土八站得灵泉露 ×' + FULL_SET_NECTAR +
-    '，集齐逐日三站得极光笛 ×3。';
+    '，集齐逐日初航三站得极光笛 ×3，沙海与冰湾两站得复苏之花 ×2。';
   u.para(summary, C.dim, 13);
 }
 function riftOptions(u, g, s) {
@@ -27218,18 +28435,24 @@ const places = {
             option,
             () => {
               if (answerRuinPuzzle(s, ruin, step.index, i)) {
+                p.clue = false;
+                p.scroll = 0;
                 g.save();
                 g.notify('石纹亮起，守护兽现身了！');
               } else {
                 p.clue = true;
                 g.notify('石纹没有亮起，再读一遍石刻吧。');
               }
-            }
-          ])
+            },
+            'soft', '', ruin.awakening ? 'ruin-answer-' + i : option
+          ]), ruin.awakening ? 3 : 1
         );
       } else {
+        const wake = step.kind === 'legend' && ruin.awakening;
+        if (wake) u.para(wake === 'dial' ? '日轮崩砂为狮王抵消下次直击的一半伤害。' : '星羽双鸣连击两次，晴天可驱散降雪。');
         u.para(step.kind === 'guardian' ? '击败守护兽，解除封印。' : '战胜神兽或邀请它同行即可通关。');
-        u.actions([['开始挑战', () => g.combat.start(step.id, false, false, null, null, ruin), 'green']]);
+        u.actions([[wake ? '唤醒' + species(step.id).name : '开始挑战',
+          () => g.combat.start(step.id, false, false, null, null, ruin), 'green', '', ruin.awakening ? 'start-ruin' : '开始挑战']]);
       }
     }
   ],
@@ -27453,13 +28676,14 @@ const {
   chapterReward
 } = require("core/story.js");
 const { storyGuide } = require("core/story-guide.js");
-const { REGIONS, regionUnlocked } = require("core/world.js");
+const { REGIONS, regionUnlocked, lockHint, needsPortal } = require("core/world.js");
 const { restore } = require("save.js");
 const { slotPages, openSlots, importClipboard, previewBackup, backupCurrent, replaceSave } = require("ui/slots.js");
 const clampHeight = (u, h) => Math.max(110, Math.min(h, (u.max - u.min) * 0.29));
 const discoveries = require("core/discoveries.js");
 const forage = require("core/forage.js");
 const journal = {
+  portal: require("ui/portal.js").portalPage,
   fieldNotes: (g,p,s) => ['地区探索',s.post.discoveries.length+' 段奇遇',u=>{
     const here = forage.secret(s);
     u.para('完成「接住漂来的木筒」开放湖畔，完成「分辨两盏灯」开放山谷。累计 3 胜、6 胜也可分别前往。',C.teal,13);
@@ -27475,7 +28699,7 @@ const journal = {
       u.actions([['奇遇回顾 · 同行纪念',()=>g.go('keepsakes'),'mint','','review-stories']]);
     REGIONS.forEach((r,i)=>{
       if (r.city) return;
-      const list = i<3 ? discoveries.stories.slice(i*2,i*2+2) : forage.tales;
+      const list = forage.talesFor(i);
       const open = regionUnlocked(s,i);
       u.title(r.name,open ? (s.guardians.includes(i)?'守护者 ✓':'守护者 —')+' · '+(s.claimedCaches.includes(i)?'补给点 ✓':'补给点 —') : '未开放');
       u.para(list.map((t,j)=>(s.post.discoveries.includes(t.id ?? (i*3+j))?'✓ ':'◇ ')+t.title).join('  '),C.teal,13);
@@ -27539,11 +28763,12 @@ const journal = {
         } else if (goal && !atStoryPlace(s, step)) {
           const open = regionUnlocked(s, region);
           if (goal.detail) u.para(goal.detail, C.teal, 13);
-          if (!open) u.para('累计 ' + s.wins + ' 胜，还差 ' + (REGIONS[region].required - s.wins) + ' 胜开放' + REGIONS[region].name + '。');
+          const build = needsPortal(s,region);
+          if (!open) u.para(REGIONS[region].name + ' · ' + lockHint(s,region));
           u.actions([
             [
-              open ? goal.label : '去青芽森林练习',
-              open ? () => g.visitStory() : () => { g.travel(0); return g.search(); },
+              open ? goal.label : build ? '查看传送阵' : '去青芽森林练习',
+              open ? () => g.visitStory() : build ? () => g.go('portal') : () => { g.travel(0); return g.search(); },
               'green'
             ]
           ]);
@@ -27637,7 +28862,7 @@ const journal = {
     }
   ],
   settings: (g, p, s) => [
-    '游戏设置 · 3.7.0',
+    '游戏设置 · 3.11.0',
     g.saveError ? '保存失败' : '自动保存 · ' + g.record.slot + ' 号档',
     (u) => {
       vista(u, 16, u.y, 358, u.flex(87), s.region, { house: true, pic: g.leader });
@@ -27782,9 +29007,9 @@ function measure() {
 }
 const searchBox=document.getElementById('find');
 const wx = {
-  catalogPrompt(label,apply,{value='',limit=20,rename=false}={}){
+  catalogPrompt(label,apply,{value='',limit=20,rename=false,optionsTitle}={}){
     const input=searchBox.querySelector('input');
-    searchBox.querySelector('label').firstChild.textContent=rename?'存档名称':'查找';
+    searchBox.querySelector('label').firstChild.textContent=rename?(optionsTitle || '存档名称'):'查找';
     searchBox.querySelector('button[value=search]').textContent=rename?'保存':'搜索';
     input.placeholder=label;input.value=value;input.maxLength=limit;searchBox.returnValue='cancel';
     searchBox.onclose=()=>{if(searchBox.returnValue==='search')apply(input.value);};
@@ -27982,9 +29207,13 @@ window.__OHMYGAME_PLAYTEST__ = () => {
     harmony: g.battle?.song?.complete, notesPlayed: g.battle?.song?.cursor,
     ritual: app.ui.hits.some(h => h.id === 'skip-evolution'),
     scene: g.page.name, tab: g.page.tab, steps, party: party.length,
+    region:g.state.region, portalBuilt:g.state.portalBuilt, wood:g.state.post.wood, dust:g.state.post.dust,
+    discoveries:g.state.post.discoveries.length, opponent:g.battle?.enemy?.id, weather:g.battle?.arena?.weather,
     routeLeft: g.page.trailPath ? g.page.trailPath.path.length - g.page.trailPath.index : null,
+    heldItem:g.leader?.heldItem, heldUsed:g.battle?.actors.get(g.leader)?.heldUsed,
     turn: g.battle?.turn, allyHP: g.leader?.hp, enemyHP: g.battle?.enemy?.hp,
     greeting: Date.now() - g.page.greeting?.start < 1100,
+    eggOrders:nursery.orders.map(e=>({rank:e.rank,type:e.type,left:require('core/egg-shop.js').left(g.state,e)})),
     giftStepsLeft: remaining(nursery.egg), pairStepsLeft: remaining(nursery.pair),
     newborn: g.page.name === 'hatched' ? g.page.c.id : undefined
   };
@@ -28017,4 +29246,10 @@ if(location.hash==='#playtest'){
 }
 
 })();</script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .catch(() => console.warn('离线缓存不可用，仍可在线游玩。'));
+}
+</script>
 </body></html>
